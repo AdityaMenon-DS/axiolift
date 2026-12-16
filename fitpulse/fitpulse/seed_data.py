@@ -40,6 +40,7 @@ EXERCISES = [
     # Arms
     ("Barbell Curl", "Biceps", "Barbell"),
     ("Dumbbell Curl", "Biceps", "Dumbbell"),
+    ("Incline Dumbbell Curl", "Biceps", "Dumbbell"),
     ("Hammer Curl", "Biceps", "Dumbbell"),
     ("Preacher Curl", "Biceps", "Barbell"),
     ("Cable Curl", "Biceps", "Cable"),
@@ -341,3 +342,14 @@ SPLITS = {
 }
 # the three powerlifting lifts shown as "big 3" (built-in exercise names)
 BIG3 = (("Squat", "Barbell Back Squat"), ("Bench", "Barbell Bench Press"), ("Deadlift", "Deadlift"))
+
+
+# Default routines every account starts with: (routine name, [(exercise, sets, reps), ...])
+STARTERS = [
+    ("Menon (Biceps & Triceps)", [("Preacher Curl", 2, 10), ("Incline Dumbbell Curl", 2, 10), ("Skull Crusher", 2, 10), ("Dips", 2, 10), ("Triceps Pushdown", 2, 10)]),
+    ("Menon (Chest & Back)", [("Deadlift", 2, 6), ("Barbell Row", 2, 10), ("Lat Pulldown", 2, 12), ("Barbell Bench Press", 2, 8),
+                      ("Incline Barbell Bench Press", 2, 12), ("Machine Chest Press", 2, 10), ("Chest Fly", 2, 10)]),
+    ("Menon (Shoulders & Squats)", [("Overhead Press", 2, 10), ("Lateral Raise", 4, 16), ("Rear Delt Fly", 2, 30), ("Barbell Back Squat", 2, 6)]),
+]
+
+OLD_STARTER_NAMES = {"Biceps & Triceps": "Menon (Biceps & Triceps)", "Chest & Back": "Menon (Chest & Back)", "Shoulders & Squats": "Menon (Shoulders & Squats)"}

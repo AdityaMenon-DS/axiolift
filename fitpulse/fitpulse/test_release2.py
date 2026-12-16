@@ -95,8 +95,8 @@ class Release2(unittest.TestCase):
         before = len(call(u, "get", "/api/routines").json)
         r = call(u, "post", "/api/routines/from-template", {"split": "ppl", "equipment": ["Dumbbell"]})
         self.assertEqual(r.status_code, 201, r.json)
-        # new accounts already have starter Push/Pull/Legs routines, so these are numbered and nothing is overwritten
-        self.assertEqual([c["routine_name"] for c in r.json["created"]], ["Push (2)", "Pull (2)", "Legs (2)"])
+        # new accounts start with different default routines, so the split names are used as is
+        self.assertEqual([c["routine_name"] for c in r.json["created"]], ["Push", "Pull", "Legs"])
         routines = call(u, "get", "/api/routines").json
         self.assertEqual(len(routines), before + 3)
         push2 = [x for x in routines if x["routine_name"].startswith("Push")][-1]
@@ -147,9 +147,10 @@ class Release2(unittest.TestCase):
         self.assertEqual(call(b, "post", "/api/foods", {**food, "food_name": "dry oats", "serving_description": "40 G"}).status_code, 409)
         self.assertEqual(call(b, "post", "/api/foods", {**food, "food_name": "Buy at www.x.com"}).status_code, 400)
         self.assertEqual(call(b, "post", "/api/foods", {**food, "food_name": "Fake", "calories": 10}).status_code, 400)  # macros > calories
-        # private foods stay private
-        priv = call(a, "post", "/api/foods", {**food, "food_name": "My Secret Shake", "share": False}).json
-        self.assertFalse(any(x["food_id"] == priv["food_id"] for x in call(b, "get", "/api/foods?q=Secret").json["items"]))
+        # every food is shared, even without asking; the same NAME can't be added twice, whatever the serving
+        auto = call(a, "post", "/api/foods", {**food, "food_name": "My Shake", "share": False}).json
+        self.assertTrue(any(x["food_id"] == auto["food_id"] for x in call(b, "get", "/api/foods?q=My Shake").json["items"]))
+        self.assertEqual(call(b, "post", "/api/foods", {**food, "food_name": "  my   SHAKE ", "serving_description": "1 bottle"}).status_code, 409)
         # others can log it; deleting the author's account keeps it for them, without the name
         call(b, "post", "/api/food-logs", {"food_id": fid, "meal_type": "breakfast", "servings": 1})
         call(a, "delete", "/api/me")
@@ -173,13 +174,66 @@ class Release2(unittest.TestCase):
         other = make_user("Other")
         self.assertFalse(any(x["food_id"] == codes[0] for x in call(other, "get", "/api/foods?q=Spam food 0").json["items"]))
         self.assertEqual(call(a, "post", f"/api/foods/{codes[0]}/report", {}).status_code, 404)  # can't report your own
-        # sharing a private food later, and un-sharing
-        priv = call(a, "post", "/api/foods", {"food_name": "Later share", "serving_description": "1", "calories": 50}).json
-        self.assertEqual(priv["source"], "custom")
-        self.assertEqual(call(a, "post", f"/api/foods/{priv['food_id']}/share").status_code, 429)  # 5 shared already today
         call(a, "delete", f"/api/foods/{codes[1]}")  # the limit counts live shared foods, so deleting frees a slot
-        self.assertEqual(call(a, "post", f"/api/foods/{priv['food_id']}/share").status_code, 200)
-        self.assertEqual(call(a, "post", f"/api/foods/{priv['food_id']}/unshare").status_code, 200)
+        self.assertEqual(call(a, "post", "/api/foods", {"food_name": "Later food", "serving_description": "1", "calories": 50}).status_code, 201)
+
+    def test_caffeine(self):
+        a, b = make_user("Aditya"), make_user("Bella")
+        r = call(a, "get", "/api/caffeine").json
+        self.assertEqual((r["total_mg"], r["limit_mg"]), (0, 400))
+        self.assertTrue(len(r["presets"]) >= 6)
+        e = call(a, "post", "/api/caffeine", {"amount_mg": 95, "source": "Brewed coffee"})
+        self.assertEqual(e.status_code, 201)
+        call(a, "post", "/api/caffeine", {"amount_mg": 200, "source": "Pre-workout"})
+        self.assertEqual(call(a, "post", "/api/caffeine", {"amount_mg": 5000}).status_code, 400)
+        self.assertEqual(call(a, "get", "/api/caffeine").json["total_mg"], 295)
+        self.assertEqual(call(a, "get", "/api/today").json["caffeine"], {"total_mg": 295, "limit_mg": 400})
+        self.assertEqual(call(b, "get", "/api/caffeine").json["total_mg"], 0)               # private
+        self.assertEqual(call(b, "delete", f"/api/caffeine/{e.json['caffeine_id']}").status_code, 404)
+        self.assertEqual(call(a, "delete", f"/api/caffeine/{e.json['caffeine_id']}").status_code, 200)
+        me = call(a, "get", "/api/me").json
+        self.assertEqual(call(a, "put", "/api/me", {**me, "caffeine_limit_mg": 300}).json["caffeine_limit_mg"], 300)
+        self.assertEqual(call(a, "put", "/api/me", {**me, "caffeine_limit_mg": 5000}).status_code, 400)
+        self.assertEqual(len(call(a, "get", "/api/me/export").json["caffeine_logs"]), 1)
+
+    def test_edit_own_food(self):
+        a, b = make_user("Aditya"), make_user("Bella")
+        food = {"food_name": "Edit Me", "serving_description": "1 bowl", "calories": 200, "protein": 10, "carbohydrates": 20, "fats": 8}
+        fid = call(a, "post", "/api/foods", food).json["food_id"]
+        r = call(a, "put", f"/api/foods/{fid}", {**food, "calories": 250, "serving_description": "1 big bowl"})
+        self.assertEqual((r.status_code, r.json["calories"], r.json["serving_description"]), (200, 250, "1 big bowl"))
+        self.assertEqual(call(b, "put", f"/api/foods/{fid}", food).status_code, 404)  # only the author
+        call(a, "post", "/api/foods", {**food, "food_name": "Other food"})
+        self.assertEqual(call(a, "put", f"/api/foods/{fid}", {**food, "food_name": "other FOOD"}).status_code, 409)  # names stay unique
+        self.assertEqual(call(a, "put", f"/api/foods/{fid}", {**food, "food_name": "Edit Me Too"}).status_code, 200)
+        self.assertEqual(call(a, "put", f"/api/foods/{fid}", {**food, "calories": ""}).status_code, 400)
+
+    def test_shared_unique_exercises(self):
+        a, b = make_user("Aditya"), make_user("Bella")
+        ex = {"exercise_name": "Cable Fly Low", "muscle_group": "Chest", "equipment": "Cable"}
+        r = call(a, "post", "/api/exercises", ex)
+        self.assertEqual(r.status_code, 201, r.json)
+        # everyone sees it, searchable by name or by the author's name
+        hit = [x for x in call(b, "get", "/api/exercises?q=cable fly low").json["items"] if x["exercise_name"] == "Cable Fly Low"]
+        self.assertEqual([x["author"] for x in hit], ["Aditya"])
+        self.assertTrue(any(x["exercise_name"] == "Cable Fly Low" for x in call(b, "get", "/api/exercises?q=Aditya").json["items"]))
+        # one entry per name (any case/spacing), also against built-ins
+        dup = call(b, "post", "/api/exercises", {**ex, "exercise_name": "  cable   FLY low"})
+        self.assertEqual(dup.status_code, 409)
+        self.assertEqual(dup.json["exercise_id"], r.json["exercise_id"])
+        self.assertEqual(call(b, "post", "/api/exercises", {**ex, "exercise_name": "deadlift"}).status_code, 409)
+        self.assertEqual(call(b, "post", "/api/exercises", {**ex, "exercise_name": "visit www.x.com"}).status_code, 400)
+        # others can use it in a routine; deleting the author keeps it for them
+        rid = call(b, "post", "/api/routines", {"routine_name": "Mine", "exercises": [{"exercise_id": r.json["exercise_id"], "target_sets": 3, "target_reps": 10}]})
+        self.assertEqual(rid.status_code, 201, rid.json)
+        call(a, "delete", "/api/me")
+        left = [x for x in call(b, "get", "/api/exercises?q=cable fly low").json["items"] if x["exercise_name"] == "Cable Fly Low"]
+        self.assertEqual(left[0]["author"], "Former member")
+        # daily limit
+        c = make_user("Spammer2")
+        for i in range(5):
+            self.assertEqual(call(c, "post", "/api/exercises", {**ex, "exercise_name": f"Spam move {i}"}).status_code, 201)
+        self.assertEqual(call(c, "post", "/api/exercises", {**ex, "exercise_name": "Spam move 6"}).status_code, 429)
 
     def test_password_recovery(self):
         u = make_user()
@@ -239,10 +293,13 @@ class Migration(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-600:])
         c = sqlite3.connect(path)
         self.assertEqual(c.execute("SELECT name FROM users").fetchall(), [("Old User",)])
-        self.assertEqual(c.execute("SELECT food_name, source FROM food_items WHERE food_id=1").fetchone(), ("Dry oats", "custom"))  # stays private
+        self.assertEqual(c.execute("SELECT food_name, source FROM food_items WHERE food_id=1").fetchone(), ("Dry oats", "community"))  # old private custom foods are now shared (names were unique)
         self.assertEqual(c.execute("SELECT source FROM food_items WHERE food_id=2").fetchone(), ("builtin",))
         self.assertEqual(c.execute("SELECT meal_type, servings FROM food_logs").fetchall(), [("dinner", 2.0)])
         self.assertEqual(c.execute("SELECT COUNT(*) FROM workout_sessions").fetchone()[0], 1)
+        c.close(); c = sqlite3.connect(path)
+        self.assertEqual(c.execute("SELECT routine_name FROM routines WHERE user_id=1 ORDER BY routine_name").fetchall(),
+                         [("Menon (Biceps & Triceps)",), ("Menon (Chest & Back)",), ("Menon (Shoulders & Squats)",)])  # existing users get the new defaults once
         c.execute("INSERT INTO food_logs (user_id,food_id,log_date,meal_type,servings) VALUES (1,1,'2026-12-02','mid_morning',1)")  # new meal now allowed
         self.assertEqual(c.execute("SELECT COUNT(*) FROM weight_logs").fetchone()[0], 0)  # new tables exist
         self.assertIn("recovery_hash", [r[1] for r in c.execute("PRAGMA table_info(users)")])
@@ -250,6 +307,59 @@ class Migration(unittest.TestCase):
         again = subprocess.run([sys.executable, "-c", "import app"], env=env, capture_output=True, text=True, cwd=os.path.dirname(fp.__file__))
         self.assertEqual(again.returncode, 0, again.stderr[-600:])
         self.assertEqual(c.execute("SELECT COUNT(*) FROM food_logs").fetchone()[0], 2)
+
+
+class GoogleLogin(unittest.TestCase):
+    def setUp(self):
+        self._old = (fp.GOOGLE_CLIENT_ID, fp.verify_google_credential)
+        fp.GOOGLE_CLIENT_ID = "cid.apps.googleusercontent.com"
+
+    def tearDown(self):
+        fp.GOOGLE_CLIENT_ID, fp.verify_google_credential = self._old
+
+    def test_config_and_disabled(self):
+        fp.GOOGLE_CLIENT_ID = ""
+        self.assertIsNone(C.get("/api/config").json["google_client_id"])
+        self.assertEqual(C.post("/api/auth/google", json={"credential": "x"}).status_code, 503)
+
+    def test_new_and_existing_accounts(self):
+        fp.verify_google_credential = lambda c: {"email": "G.User@Example.com", "name": "Gee User", "email_verified": "true"}
+        r = C.post("/api/auth/google", json={"credential": "tok"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json["user"]["email"], "g.user@example.com")
+        self.assertTrue(r.json["recovery_code"])
+        h = {"Authorization": "Bearer " + r.json["token"]}
+        self.assertEqual(C.get("/api/routines", headers=h).status_code, 200)
+        r2 = C.post("/api/auth/google", json={"credential": "tok"})  # second time = log in, same account
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.json["user"]["user_id"], r.json["user"]["user_id"])
+        # an existing password account with the same email is signed in, not duplicated
+        u = make_user("Pat")
+        fp.verify_google_credential = lambda c: {"email": u["email"], "name": "Pat", "email_verified": "true"}
+        r3 = C.post("/api/auth/google", json={"credential": "tok"})
+        self.assertEqual(r3.status_code, 200)
+
+    def test_bad_token_rejected(self):
+        fp.verify_google_credential = lambda c: None
+        self.assertEqual(C.post("/api/auth/google", json={"credential": "bad"}).status_code, 401)
+
+    def test_verifier_checks_audience_and_verified_email(self):
+        import io, json, urllib.request
+        real = urllib.request.urlopen
+        def fake(claims):
+            return lambda url, timeout=8: io.BytesIO(json.dumps(claims).encode())
+        ok = {"aud": fp.GOOGLE_CLIENT_ID, "iss": "https://accounts.google.com", "email": "a@b.com", "email_verified": "true", "exp": str(int(__import__("time").time()) + 600)}
+        try:
+            urllib.request.urlopen = fake(ok)
+            self.assertIsNotNone(fp.verify_google_credential("t"))
+            urllib.request.urlopen = fake(dict(ok, aud="someone-elses-client"))
+            self.assertIsNone(fp.verify_google_credential("t"))
+            urllib.request.urlopen = fake(dict(ok, email_verified="false"))
+            self.assertIsNone(fp.verify_google_credential("t"))
+            urllib.request.urlopen = fake(dict(ok, exp="1"))
+            self.assertIsNone(fp.verify_google_credential("t"))
+        finally:
+            urllib.request.urlopen = real
 
 
 if __name__ == "__main__":

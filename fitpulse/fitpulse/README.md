@@ -96,6 +96,7 @@ schema.sql      Database schema
 seed_data.py    Exercises, demo video IDs, 143-food catalogue, partner concept items
 test_api.py     API tests
 schema_v2.sql   Release 2 tables (additive)
+schema_v3.sql   Caffeine table (additive)
 api/index.py    Vercel serverless entry point
 vercel.json     Vercel routing
 public/
@@ -126,3 +127,25 @@ Barcode scanning, wearable sync, password reset, offline logging, charts export.
 ## Contributing
 
 Issues and pull requests are welcome. Please keep the app free of ads and tracking.
+
+## Google sign-in (optional)
+
+1. Google Cloud Console → *APIs & Services* → *Credentials* → **Create credentials → OAuth client ID** → type **Web application**.
+2. Under **Authorized JavaScript origins** add your site, e.g. `https://fitpulse101.vercel.app` (and `http://localhost:5000` for local testing). No redirect URI is needed.
+3. Copy the **Client ID** and add it in Vercel → *Settings → Environment Variables* as `GOOGLE_CLIENT_ID`, then redeploy.
+
+The "Continue with Google" button appears automatically once `GOOGLE_CLIENT_ID` is set. The server checks every Google token itself (right app, verified email, not expired). A Google sign-in with an email that already has a FitPulse account signs into that same account, so no data is duplicated.
+
+## Shared library (release 3)
+
+Custom **exercises** and **foods** are shared with every member: anyone can search them (by name or by the name of whoever added them) and each name exists only once, so there is never a pile of duplicates. Limits: 5 new items a day per person, link/spam checks, and shared foods can be reported (3 reports hide a food). When someone deletes their account, the foods and exercises they shared stay for the people who use them, shown as "Former member". Foods and exercises that members had saved privately before this release are shared automatically unless the name is already taken (those stay private).
+
+## Colour themes
+
+Settings → Appearance lets each person pick one of 8 themes (Slate, Forest, Ocean, Ember, Plum, Mono, Paper, Daylight) and switch the animated background off. The choice is saved on that device. To add a theme, copy a block in `public/themes.css`, give it a new `data-theme` name, and add it to the `THEMES` list in `public/app.js`.
+
+## WhatsApp suggestions button
+Set the env var `WHATSAPP_NUMBER` on Vercel (country code + number, e.g. `919876543210`) and redeploy. A "Suggest a feature" button appears in the sidebar and in Settings; it opens WhatsApp with a pre-filled message to you. If the variable is not set, the button is hidden.
+
+## Extra foods and exercises (release 4)
+`seed_extra.py` holds ~260 more foods (South/North Indian, street food, regional, sweets, British, gym foods, drinks) and ~120 more exercises. They are added once at startup by name and never overwrite anything. Values are approximate per the stated serving.
