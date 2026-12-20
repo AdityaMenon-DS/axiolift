@@ -64,7 +64,8 @@ const Icon = {
 
 /* ------------------------------------------------------------------ colour themes (saved on this device) */
 const THEMES = [
-  { id: 'slate', name: 'Slate', note: 'Calm blue-grey with soft teal. The default.', sw: ['#0f1319', '#171c25', '#67b2a1', '#7a9cc6', '#e4e8ee'] },
+  { id: 'original', name: 'Original', note: 'The classic FitPulse look: deep navy with mint and sky blue. The default.', sw: ['#0b0f1a', '#12182b', '#41dfb9', '#57aff7', '#e8ecf6'] },
+  { id: 'slate', name: 'Slate', note: 'Calm blue-grey with soft teal. Toned down.', sw: ['#0f1319', '#171c25', '#67b2a1', '#7a9cc6', '#e4e8ee'] },
   { id: 'forest', name: 'Forest', note: 'Deep green with sage and sand.', sw: ['#0e1411', '#161f19', '#8fb996', '#c2b280', '#e3eae4'] },
   { id: 'ocean', name: 'Ocean', note: 'Navy with steel blue.', sw: ['#0c1420', '#142033', '#6ea8d6', '#7fc0c8', '#e2e9f2'] },
   { id: 'ember', name: 'Ember', note: 'Warm charcoal with terracotta.', sw: ['#16110f', '#221a17', '#d4906a', '#d6b074', '#efe6df'] },
@@ -73,11 +74,11 @@ const THEMES = [
   { id: 'paper', name: 'Paper', note: 'Light, warm off-white with forest green.', sw: ['#f3efe7', '#fffcf6', '#2f6f5e', '#b0793e', '#2a2620'] },
   { id: 'daylight', name: 'Daylight', note: 'Light, cool white with indigo.', sw: ['#eef1f6', '#ffffff', '#4b5fc0', '#3a8fb7', '#1d2433'] },
 ];
-function currentTheme() { try { const t = localStorage.getItem('fp_theme'); if (THEMES.some(x => x.id === t)) return t; } catch (_) { /* private mode */ } return 'slate'; }
+function currentTheme() { try { const t = localStorage.getItem('fp_theme2'); if (THEMES.some(x => x.id === t)) return t; } catch (_) { /* private mode */ } return 'original'; }
 function applyTheme(id) {
   const t = THEMES.find(x => x.id === id) || THEMES[0];
   document.documentElement.setAttribute('data-theme', t.id);
-  try { localStorage.setItem('fp_theme', t.id); } catch (_) { /* optional */ }
+  try { localStorage.setItem('fp_theme2', t.id); } catch (_) { /* optional */ }
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t.sw[0]);
   window.dispatchEvent(new Event('themechange'));
 }
@@ -411,12 +412,16 @@ const WorkoutsView = {
 
     async function loadExercises() {
       const r = await api('/exercises'); exercises.value = r.items; meta.muscles = r.muscles; meta.equipment = r.equipment;
-      // custom exercises without a demo video yet (e.g. made before this existed): look one up quietly, a few at a time
-      const need = r.items.filter(e => e.user_id && e.user_id === state.user.user_id && !e.video_id && !e.video_checked).slice(0, 3);
-      if (need.length) {
-        let found = false;
-        for (const e of need) { try { const v = await api('/exercises/' + e.exercise_id + '/find-video', { method: 'POST', body: {} }); if (v.video_id) { e.video_id = v.video_id; found = true; } } catch (_) { /* optional */ } }
-        if (found) exercises.value = [...r.items];
+      // exercises without a demo video yet: the server looks a few up at a time and saves them for everyone
+      if (!window.__fpBackfill && r.items.some(e => !e.video_id && (!e.user_id || e.shared))) {
+        window.__fpBackfill = true;
+        (async () => {
+          let any = false;
+          try { for (let i = 0; i < 15; i++) { const v = await api('/exercises/backfill-videos', { method: 'POST', body: {} }); if (v.found) any = true; if (!v.waiting || !v.checked) break; } }
+          catch (_) { /* optional */ }
+          if (any) { try { const r2 = await api('/exercises'); exercises.value = r2.items; } catch (_) { /* optional */ } }
+          window.__fpBackfill = false;
+        })();
       }
     }
     async function loadRoutines() { routines.value = await api('/routines'); }
@@ -578,7 +583,7 @@ const WorkoutsView = {
       <div class="row between wrap"><div class="muted">Save templates like Push, Pull, Legs, Upper/Lower or your own.</div><div class="row"><button class="btn ghost" @click="showSplit=!showSplit">{{ showSplit ? 'Close split builder' : 'Start from a split' }}</button><button class="btn" @click="newRoutine">+ New routine</button></div></div>
       <div v-if="showSplit" class="card stack"><h3>Start from a split</h3>
         <div class="muted small">Pick a popular split or build one from your own muscles and equipment. Every day is optional, and nothing you already saved is changed. You can edit any routine afterwards.</div>
-        <div class="tabs" style="margin:0"><button v-for="x in splits" :key="x.key" :class="{on: sp.key===x.key}" @click="selectSplit(x.key)">{{ x.label }}</button><button :class="{on: sp.key==='custom'}" @click="sp.key='custom'">Custom (pick muscles)</button></div>
+        <div class="tabs wrap" style="margin:0"><button v-for="x in splits" :key="x.key" :class="{on: sp.key===x.key}" @click="selectSplit(x.key)">{{ x.label }}</button><button :class="{on: sp.key==='custom'}" @click="sp.key='custom'">Custom (pick muscles)</button></div>
         <div v-if="curSplit && sp.key!=='custom'"><label>Days to create</label><div class="row wrap"><label v-for="dd in curSplit.days" :key="dd.name" class="row" style="color:var(--text);margin:0"><input type="checkbox" :checked="sp.days.includes(dd.name)" @change="toggle(sp.days, dd.name)"> {{ dd.name }} <span class="small muted">({{ dd.muscles.join(', ') }})</span></label></div></div>
         <div v-else-if="sp.key==='custom'" class="stack"><div class="grid g2"><div><label for="sp-n">Routine name (optional)</label><input id="sp-n" v-model="sp.name" placeholder="e.g. Chest with dumbbells"></div><div><label for="sp-p">Exercises per muscle</label><input id="sp-p" type="number" min="1" max="8" v-model.number="sp.per"></div></div>
           <div><label>Muscle groups</label><div class="row wrap"><label v-for="m in splitMuscles" :key="m" class="row" style="color:var(--text);margin:0"><input type="checkbox" :checked="sp.muscles.includes(m)" @change="toggle(sp.muscles, m)"> {{ m }}</label></div></div></div>
@@ -606,7 +611,7 @@ const WorkoutsView = {
       <div v-if="!trained.length" class="empty"><b>No progress to show yet</b>Log a few sessions and your strength trends and personal bests appear here.</div>
       <template v-else>
         <div class="card stack"><div class="grid g2"><div><label for="p-ex">Exercise</label><select id="p-ex" v-model="progEx"><option v-for="t in trained" :key="t.exercise_id" :value="t.exercise_id">{{ t.exercise_name }} ({{ t.sessions }} session{{ t.sessions===1?'':'s' }})</option></select></div>
-          <div><label>Metric</label><div class="tabs" style="margin:0"><button v-for="(l,k) in metricLabel" :key="k" :class="{on:metric===k}" @click="metric=k">{{ l }}</button></div></div></div>
+          <div><label>Metric</label><div class="tabs wrap" style="margin:0"><button v-for="(l,k) in metricLabel" :key="k" :class="{on:metric===k}" @click="metric=k">{{ l }}</button></div></div></div>
           <LineChart :points="progPoints" :unit="unit" :label="metricLabel[metric]+' over time'"/>
           <div v-if="metric==='est_1rm'" class="small muted">Estimated 1RM uses the Epley formula (weight × (1 + reps/30)). It's a rough guide, not a tested max.</div></div>
         <div v-if="prog && prog.prs.max_weight" class="grid g2">
@@ -989,7 +994,7 @@ const SettingsView = {
     <div v-if="err" class="notice err" role="alert">{{ err }}</div>
     <div class="card stack"><h3>Nutrition goal calculator</h3>
       <p class="muted" style="margin:0">Pick your goal and enter your details. FitPulse works out calories, protein, carbs and fats for you. Or skip it and type your own targets below.</p>
-      <div class="tabs" role="group" aria-label="Goal" style="margin:0"><button v-for="g in GOALS" :key="g[0]" :class="{on: calc.goal===g[0]}" @click="calc.goal=g[0]">{{ g[1] }} <span class="small" style="opacity:.7">· {{ g[2] }}</span></button></div>
+      <div class="tabs wrap" role="group" aria-label="Goal" style="margin:0"><button v-for="g in GOALS" :key="g[0]" :class="{on: calc.goal===g[0]}" @click="calc.goal=g[0]">{{ g[1] }} <span class="small" style="opacity:.7">· {{ g[2] }}</span></button></div>
       <div class="grid g2">
         <div><label for="c-sex">Sex</label><select id="c-sex" v-model="calc.sex"><option value="">Choose…</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select></div>
         <div><label for="c-age">Age (years)</label><input id="c-age" type="number" min="18" max="90" inputmode="numeric" v-model="calc.age"></div>
@@ -1112,7 +1117,7 @@ const Guide = {
 
       <div v-else-if="step===1" class="stack">
         <h2 style="margin:0">What's your goal?</h2>
-        <div class="tabs" style="margin:0"><button v-for="g in GOALS" :key="g[0]" :class="{on:f.goal===g[0]}" @click="f.goal=g[0]">{{ g[1] }} <span class="small muted">· {{ g[2] }}</span></button></div>
+        <div class="tabs wrap" style="margin:0"><button v-for="g in GOALS" :key="g[0]" :class="{on:f.goal===g[0]}" @click="f.goal=g[0]">{{ g[1] }} <span class="small muted">· {{ g[2] }}</span></button></div>
         <div class="grid g2">
           <div><label for="g-sex">Sex (used for the calorie formula)</label><select id="g-sex" v-model="f.sex"><option value="">Choose…</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select></div>
           <div><label for="g-age">Age</label><input id="g-age" type="number" min="18" max="90" inputmode="numeric" v-model.number="f.age"></div>

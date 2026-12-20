@@ -82,7 +82,7 @@ class R5(unittest.TestCase):
     def test_photo_estimate_and_log(self):
         h, _ = signup()
         self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 503)  # not configured
-        fp.ANTHROPIC_API_KEY = "test"
+        fp.GEMINI_API_KEY = "test"
         calls = []
 
         def fake(media, b64, context):
@@ -116,18 +116,64 @@ class R5(unittest.TestCase):
             self.assertEqual(C.get("/api/foods?q=Photo%3A%20Dal", headers=h2).json["items"], [])
             self.assertEqual(C.post("/api/food-photo/log", json={"name": "x", "calories": 0, "meal_type": "lunch"}, headers=h).status_code, 400)
         finally:
-            fp.ANTHROPIC_API_KEY = ""
+            fp.GEMINI_API_KEY = ""
+
+    def test_gemini_reply_is_parsed(self):
+        import io
+        import json as j
+        import urllib.request
+        fp.GEMINI_API_KEY = "test"
+        seen = {}
+
+        class Resp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake_open(req, timeout=0):
+            seen["url"], seen["key"] = req.full_url, req.get_header("X-goog-api-key")
+            seen["body"] = j.loads(req.data)
+            reply = {"dish_name": "Dosa", "items": [{"name": "Dosa", "grams": 120, "calories": 200, "protein": 4, "carbs": 30, "fat": 7}], "questions": [], "confidence": "high", "note": ""}
+            return Resp(j.dumps({"candidates": [{"content": {"parts": [{"text": j.dumps(reply)}]}}]}).encode())
+        orig = urllib.request.urlopen
+        urllib.request.urlopen = fake_open
+        try:
+            out = fp.call_vision("image/jpeg", "QUJD", "no sambar")
+        finally:
+            urllib.request.urlopen = orig
+            fp.GEMINI_API_KEY = ""
+        self.assertEqual(out["dish_name"], "Dosa")
+        self.assertIn("generateContent", seen["url"])
+        self.assertEqual(seen["key"], "test")
+        self.assertIn("no sambar", seen["body"]["contents"][0]["parts"][1]["text"])
+
+    def test_video_backfill_for_builtin_exercises(self):
+        h, _ = signup()
+        db = fp.dbm.connect(fp.app.config["DB_PATH"], direct=True)
+        db.execute("UPDATE exercises SET video_id=NULL, video_checked=NULL WHERE exercise_name='Pallof Press'")
+        db.commit(); db.close()
+        looked = []
+        fp.find_demo_video = lambda name, equip="": (looked.append(name), "abcdefghijk")[1]
+        for _ in range(30):  # three lookups per call, until nothing is waiting
+            r = C.post("/api/exercises/backfill-videos", json={}, headers=h).json
+            if not r["waiting"]:
+                break
+        self.assertIn("Pallof Press", looked)
+        got = {e["exercise_name"]: e["video_id"] for e in C.get("/api/exercises", headers=h).json["items"]}
+        self.assertEqual(got["Pallof Press"], "abcdefghijk")
+        n = len(looked)
+        C.post("/api/exercises/backfill-videos", json={}, headers=h)
+        self.assertEqual(len(looked), n)  # nothing is looked up twice within 3 days
 
     def test_photo_daily_limit(self):
         h, _ = signup()
-        fp.ANTHROPIC_API_KEY = "test"
+        fp.GEMINI_API_KEY = "test"
         fp.call_vision = lambda m, b, c: {"dish_name": "x", "items": [], "questions": [], "confidence": "low", "note": "no food"}
         try:
             for _ in range(fp.PHOTO_PER_DAY):
                 self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 200)
             self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 429)
         finally:
-            fp.ANTHROPIC_API_KEY = ""
+            fp.GEMINI_API_KEY = ""
 
 
 if __name__ == "__main__":

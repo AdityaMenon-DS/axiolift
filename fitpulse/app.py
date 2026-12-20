@@ -150,6 +150,10 @@ def _add_extra_catalogue(db):
         if _norm(name) not in ex_have:
             ex_have.add(_norm(name))
             db.execute("INSERT INTO exercises (exercise_name, muscle_group, equipment) VALUES (?,?,?)", (name, grp, equip))
+    for r in db.execute("SELECT exercise_name FROM exercises WHERE user_id IS NULL AND video_id IS NULL").fetchall():
+        vid = seed_extra.VIDEOS_EXTRA.get(r["exercise_name"])
+        if vid:
+            db.execute("UPDATE exercises SET video_id=? WHERE exercise_name=? AND user_id IS NULL", (vid, r["exercise_name"]))
 
 
 def init_db():
@@ -412,7 +416,7 @@ def verify_google_credential(credential):
 
 @app.get("/api/config")
 def public_config():
-    return jsonify(google_client_id=GOOGLE_CLIENT_ID or None, whatsapp=WHATSAPP_NUMBER or None, photo_ai=bool(ANTHROPIC_API_KEY))
+    return jsonify(google_client_id=GOOGLE_CLIENT_ID or None, whatsapp=WHATSAPP_NUMBER or None, photo_ai=photo_enabled())
 
 
 @app.post("/api/auth/google")
@@ -653,6 +657,8 @@ def list_exercises():
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()  # enables "estimate calories from a photo"
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()  # free option: key from https://aistudio.google.com/apikey
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
 
 
 def find_demo_video(name, equipment=""):
@@ -726,6 +732,26 @@ def add_exercise():
                    video_id=vid), 201
 
 
+@app.post("/api/exercises/backfill-videos")
+@login_required
+def exercises_backfill_videos():
+    """Find demo videos for a few exercises that still have none (built-in or shared). The result is saved for everyone,
+    so over time every exercise gets one. Called quietly by the app; returns how many are still waiting."""
+    db = get_db()
+    cutoff = (_now() - timedelta(days=3)).isoformat()
+    rows = db.execute("SELECT exercise_id, exercise_name, equipment FROM exercises WHERE video_id IS NULL AND (user_id IS NULL OR shared=1)"
+                      " AND (video_checked IS NULL OR video_checked < ?) ORDER BY exercise_id LIMIT 3", (cutoff,)).fetchall()
+    found = 0
+    for r in rows:
+        vid = find_demo_video(r["exercise_name"].split(" (reps")[0], r["equipment"])
+        db.execute("UPDATE exercises SET video_id=?, video_checked=? WHERE exercise_id=?", (vid, _now().isoformat(), r["exercise_id"]))
+        found += 1 if vid else 0
+    db.commit()
+    left = db.execute("SELECT COUNT(*) FROM exercises WHERE video_id IS NULL AND (user_id IS NULL OR shared=1)"
+                      " AND (video_checked IS NULL OR video_checked < ?)", (cutoff,)).fetchone()[0]
+    return jsonify(checked=len(rows), found=found, waiting=left)
+
+
 @app.post("/api/exercises/<int:eid>/find-video")
 @login_required
 def exercise_find_video(eid):
@@ -768,8 +794,47 @@ def _ai_budget(db, uid):
     return day, (row["n"] if row else 0)
 
 
+def photo_enabled():
+    return bool(GEMINI_API_KEY or ANTHROPIC_API_KEY)
+
+
+def call_gemini(media_type, b64, context):
+    """Free-tier option: Google Gemini (Flash) reads the photo. Raises RuntimeError with a user-safe message."""
+    import json as _json
+    import urllib.error
+    import urllib.request
+    text = "Estimate this meal."
+    if context:
+        text += "\nThe user says (treat as facts about the meal): " + context[:600]
+    body = {"system_instruction": {"parts": [{"text": PHOTO_SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"inline_data": {"mime_type": media_type, "data": b64}}, {"text": text}]}],
+            "generationConfig": {"response_mime_type": "application/json", "temperature": 0.2, "maxOutputTokens": 1500}}
+    req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+                                 data=_json.dumps(body).encode(), method="POST",
+                                 headers={"content-type": "application/json", "x-goog-api-key": GEMINI_API_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            out = _json.loads(r.read().decode())
+        txt = "".join(p.get("text", "") for p in out["candidates"][0]["content"]["parts"])
+        a, b = txt.find("{"), txt.rfind("}")
+        return _json.loads(txt[a:b + 1])
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("The free photo service is at its limit right now. Try again in a minute, or search the food list." if e.code == 429 else
+                           "The photo service key is not valid on this server." if e.code in (400, 401, 403) else
+                           "The photo service is busy. Try again in a minute.")
+    except Exception:
+        raise RuntimeError("Couldn't read an estimate from that photo. Try a clearer photo from above.")
+
+
 def call_vision(media_type, b64, context):
-    """Send the photo to Claude and return the parsed JSON estimate. Raises RuntimeError with a user-safe message."""
+    """Send the photo to the configured AI (Gemini free tier if GEMINI_API_KEY is set, else Claude) and return the parsed JSON estimate."""
+    if GEMINI_API_KEY:
+        return call_gemini(media_type, b64, context)
+    return call_claude(media_type, b64, context)
+
+
+def call_claude(media_type, b64, context):
+    """Paid option: Claude reads the photo. Raises RuntimeError with a user-safe message."""
     import json as _json
     import urllib.error
     import urllib.request
@@ -817,7 +882,7 @@ def _clean_estimate(raw):
 def food_photo_estimate():
     """Body: {image: 'data:image/jpeg;base64,...', context: 'optional answers or notes'}. The photo is sent for analysis and never stored."""
     import base64
-    if not ANTHROPIC_API_KEY:
+    if not photo_enabled():
         return err("Photo estimates aren't switched on for this server yet.", 503)
     d = request.get_json(silent=True) or {}
     img = d.get("image") or ""

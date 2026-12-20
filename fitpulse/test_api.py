@@ -114,7 +114,8 @@ class FitPulseAPI(unittest.TestCase):
         items = self.get("/api/exercises").json["items"]
         by = {e["exercise_name"]: e for e in items}
         self.assertEqual(by["Barbell Bench Press"]["video_id"], "0h6a68JdU2U")
-        self.assertEqual(sum(1 for e in items if e["video_id"]), len(fp.seed_data.VIDEOS))
+        import seed_extra
+        self.assertEqual(sum(1 for e in items if e["video_id"]), len(fp.seed_data.VIDEOS) + len(seed_extra.VIDEOS_EXTRA))
         # every video id is a plausible 11-char YouTube id and every video maps to a real exercise
         for name, vid in fp.seed_data.VIDEOS.items():
             self.assertIn(name, by, name)
@@ -126,7 +127,7 @@ class FitPulseAPI(unittest.TestCase):
         builtin = [e for e in items if not e["user_id"]]
         import seed_extra
         self.assertEqual(sorted(e["exercise_name"] for e in builtin if not e["video_id"]),
-                         sorted(["Incline Dumbbell Curl"] + [x[0] for x in seed_extra.EXERCISES_EXTRA]))  # every built-in has a video except this newer one (the app offers a YouTube search for it)
+                         sorted(x[0] for x in seed_extra.EXERCISES_EXTRA if x[0] not in seed_extra.VIDEOS_EXTRA))  # every built-in has a video except this newer one (the app offers a YouTube search for it)
         for prod in p["products"]:
             self.assertIn("/products/", prod["url"], prod["name"])  # every item links to a specific product page
         self.assertIn("/products/", next(x for x in p["products"] if "T-Shirt" in x["name"])["url"])

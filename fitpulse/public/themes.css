@@ -1,5 +1,14 @@
 /* FitPulse theme catalogue: each theme only sets colours (variables). Chosen in Settings → Appearance and saved on the device. */
-:root, :root[data-theme="slate"] {
+:root, :root[data-theme="original"] {
+  color-scheme: dark;
+  --bg: #0b0f1a; --bg-rgb: 11,15,26; --bg2: rgba(18,24,43,.72); --card: rgba(18,24,43,.66); --card-solid: #12182b; --line: rgba(255,255,255,.08);
+  --text: #e8ecf6; --muted: #8a93ab; --ov: 255,255,255;
+  --accent: #41dfb9; --accent-rgb: 65,223,185; --accent2: #57aff7; --accent2-rgb: 87,175,247; --accent-ink: #04130f;
+  --blue: #57aef9; --orange: #f6b94a; --orange-rgb: 246,185,74; --pink: #f4727f; --pink-rgb: 244,114,127; --violet: #a78bfa; --teal: #3acba7;
+  --red: #f4727f; --red-rgb: 244,114,127; --ok: #41dfb9; --ok-rgb: 65,223,185;
+  --glow1: 79,70,229; --glow2: 45,212,191; --glow-a: .34; --canvas-o: 1; --shadow: 0 10px 40px rgba(0,0,0,.35);
+}
+:root[data-theme="slate"] {
   color-scheme: dark;
   --bg: #0f1319; --bg-rgb: 15,19,25; --bg2: rgba(23,28,37,.72); --card: rgba(27,33,43,.62); --card-solid: #171c25; --line: rgba(255,255,255,.08);
   --text: #e4e8ee; --muted: #8b95a5; --ov: 255,255,255;

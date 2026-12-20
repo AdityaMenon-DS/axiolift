@@ -174,3 +174,13 @@ After adding or changing a variable in Vercel: Deployments â†’ the latest one â†
 - Sign-up asks only for email + password (or Google). A first-run guide collects goals, water, creatine and caffeine; it can be reopened in Settings.
 - Custom exercises get a YouTube demo automatically (and older ones are back-filled the next time the library loads).
 - Photo calorie estimates (needs `ANTHROPIC_API_KEY`).
+
+### Free photo estimates with Google Gemini (no payment needed)
+1. Open https://aistudio.google.com/apikey and sign in with a Google account.
+2. Create an API key (the free tier needs no card).
+3. In Vercel add `GEMINI_API_KEY` = that key, then redeploy. "Estimate from a photo" now uses Gemini Flash.
+Optional `GEMINI_MODEL` (default `gemini-flash-latest`). If both `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` are set, Gemini is used.
+Notes: Google's free tier has daily request limits shared by all your users, and Google may use free-tier inputs to improve its products, so the photo estimate is best treated as optional.
+
+### Exercise demo videos
+`seed_extra.py` maps ~90 of the newer exercises to YouTube videos. Any exercise still without one is looked up by the server (a few at a time, when someone opens the exercise library) and saved for everybody. No API key is needed.
