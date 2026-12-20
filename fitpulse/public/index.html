@@ -19,8 +19,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    /* apply the saved colour theme before the first paint (no flash) */
+    try { var t = localStorage.getItem('fp_theme'), x = localStorage.getItem('fp_fx');
+      if (t && /^[a-z]+$/.test(t)) document.documentElement.setAttribute('data-theme', t);
+      if (x === 'off') document.documentElement.setAttribute('data-fx', 'off'); } catch (e) {}
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="themes.css">
 </head>
 <body>
   <div id="app"><noscript>FitPulse needs JavaScript enabled.</noscript></div>

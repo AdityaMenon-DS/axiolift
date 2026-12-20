@@ -91,7 +91,7 @@ class Release2(unittest.TestCase):
     def test_splits(self):
         u = make_user()
         names = [s["key"] for s in call(u, "get", "/api/splits").json]
-        self.assertEqual(names, ["ppl", "upper_lower", "bro"])
+        self.assertEqual(names, ["menon", "ppl", "upper_lower", "bro"])
         before = len(call(u, "get", "/api/routines").json)
         r = call(u, "post", "/api/routines/from-template", {"split": "ppl", "equipment": ["Dumbbell"]})
         self.assertEqual(r.status_code, 201, r.json)
@@ -327,7 +327,7 @@ class GoogleLogin(unittest.TestCase):
         r = C.post("/api/auth/google", json={"credential": "tok"})
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json["user"]["email"], "g.user@example.com")
-        self.assertTrue(r.json["recovery_code"])
+        self.assertNotIn("recovery_code", r.json)  # Google accounts skip the recovery-code screen
         h = {"Authorization": "Bearer " + r.json["token"]}
         self.assertEqual(C.get("/api/routines", headers=h).status_code, 200)
         r2 = C.post("/api/auth/google", json={"credential": "tok"})  # second time = log in, same account

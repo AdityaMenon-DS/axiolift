@@ -139,3 +139,38 @@ The "Continue with Google" button appears automatically once `GOOGLE_CLIENT_ID` 
 ## Shared library (release 3)
 
 Custom **exercises** and **foods** are shared with every member: anyone can search them (by name or by the name of whoever added them) and each name exists only once, so there is never a pile of duplicates. Limits: 5 new items a day per person, link/spam checks, and shared foods can be reported (3 reports hide a food). When someone deletes their account, the foods and exercises they shared stay for the people who use them, shown as "Former member". Foods and exercises that members had saved privately before this release are shared automatically unless the name is already taken (those stay private).
+
+## Colour themes
+
+Settings → Appearance lets each person pick one of 8 themes (Slate, Forest, Ocean, Ember, Plum, Mono, Paper, Daylight) and switch the animated background off. The choice is saved on that device. To add a theme, copy a block in `public/themes.css`, give it a new `data-theme` name, and add it to the `THEMES` list in `public/app.js`.
+
+## WhatsApp suggestions button
+Set the env var `WHATSAPP_NUMBER` on Vercel (country code + number, e.g. `919876543210`) and redeploy. A "Suggest a feature" button appears in the sidebar and in Settings; it opens WhatsApp with a pre-filled message to you. If the variable is not set, the button is hidden.
+
+## Extra foods and exercises (release 4)
+`seed_extra.py` holds ~260 more foods (South/North Indian, street food, regional, sweets, British, gym foods, drinks) and ~120 more exercises. They are added once at startup by name and never overwrite anything. Values are approximate per the stated serving.
+
+## Release 5 settings (all optional Vercel environment variables)
+| Variable | What it switches on |
+|---|---|
+| `GOOGLE_CLIENT_ID` | The "Continue with Google" button on the log-in / create-account screen. See "Google sign-in" above. Until it is set, only email + password shows. |
+| `WHATSAPP_NUMBER` | "Suggest a feature" WhatsApp button (country code + number, e.g. `919876543210`). |
+| `ANTHROPIC_API_KEY` | "Estimate from a photo" in Nutrition. Each estimate is a paid API call (about 15 per user per day are allowed). Optional `ANTHROPIC_MODEL` to change the model. |
+| `YOUTUBE_API_KEY` | More reliable demo-video lookup for custom exercises. Without it, the first result of YouTube's public search is used. |
+
+After adding or changing a variable in Vercel: Deployments → the latest one → Redeploy.
+
+### Google sign-in, step by step
+1. Go to https://console.cloud.google.com → create a project (any name).
+2. APIs & Services → OAuth consent screen → External → fill the app name and your email → Save. Add yourself as a test user, then "Publish app" when ready for everyone.
+3. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
+4. Under "Authorised JavaScript origins" add `https://fitpulse101.vercel.app` (and your own domain if you add one). No redirect URI is needed.
+5. Copy the Client ID (ends in `.apps.googleusercontent.com`) into Vercel as `GOOGLE_CLIENT_ID`, then redeploy.
+
+### What's new in release 5
+- "Menon's split" appears under Routines → Start from a split, so the three default routines can be added back after deleting them.
+- Dashboard: checklist (water, creatine, caffeine) sits beside Calories today; the big-3 card is underneath.
+- Phone layout: set entry uses a spacious grid; chips and lists no longer squash text into one letter per line.
+- Sign-up asks only for email + password (or Google). A first-run guide collects goals, water, creatine and caffeine; it can be reopened in Settings.
+- Custom exercises get a YouTube demo automatically (and older ones are back-filled the next time the library loads).
+- Photo calorie estimates (needs `ANTHROPIC_API_KEY`).

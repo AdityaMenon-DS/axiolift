@@ -124,7 +124,9 @@ class FitPulseAPI(unittest.TestCase):
             self.assertTrue(prod["url"].startswith("https://www.gymshark.com/"), prod["name"])
             self.assertTrue(prod["browse_url"].startswith("https://www.gymshark.com/collections/"), prod["name"])
         builtin = [e for e in items if not e["user_id"]]
-        self.assertEqual([e["exercise_name"] for e in builtin if not e["video_id"]], ["Incline Dumbbell Curl"])  # every built-in has a video except this newer one (the app offers a YouTube search for it)
+        import seed_extra
+        self.assertEqual(sorted(e["exercise_name"] for e in builtin if not e["video_id"]),
+                         sorted(["Incline Dumbbell Curl"] + [x[0] for x in seed_extra.EXERCISES_EXTRA]))  # every built-in has a video except this newer one (the app offers a YouTube search for it)
         for prod in p["products"]:
             self.assertIn("/products/", prod["url"], prod["name"])  # every item links to a specific product page
         self.assertIn("/products/", next(x for x in p["products"] if "T-Shirt" in x["name"])["url"])

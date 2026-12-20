@@ -14,10 +14,17 @@
     var ctx = c.getContext('2d'), w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
     var N = Math.round(Math.min(70, Math.max(24, (innerWidth * innerHeight) / 22000)));
     var mouse = { x: -999, y: -999 }, P = [], raf = 0, colors = ['62,230,176', '90,169,255', '129,140,248'];
+    function readColors() {   // follow the chosen colour theme
+      var cs = getComputedStyle(document.documentElement);
+      var a = cs.getPropertyValue('--accent-rgb').trim(), b = cs.getPropertyValue('--accent2-rgb').trim(), g = cs.getPropertyValue('--glow1').trim();
+      if (a && b && g) { colors = [a, b, g]; for (var i = 0; i < P.length; i++) P[i].c = colors[i % 3]; }
+    }
+    window.addEventListener('themechange', readColors);
     function size() { w = c.width = innerWidth * dpr; h = c.height = innerHeight * dpr; c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px'; }
     function make() { P = []; for (var i = 0; i < N; i++) P.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .25 * dpr, vy: (Math.random() - .5) * .25 * dpr, r: (Math.random() * 1.4 + .6) * dpr, c: colors[i % 3] }); }
     function frame() {
       ctx.clearRect(0, 0, w, h);
+      if (document.documentElement.getAttribute('data-fx') === 'off') { raf = requestAnimationFrame(frame); return; }
       var mx = mouse.x * dpr, my = mouse.y * dpr, link = 120 * dpr;
       for (var i = 0; i < P.length; i++) {
         var p = P[i];
@@ -34,7 +41,7 @@
       }
       raf = requestAnimationFrame(frame);
     }
-    size(); make();
+    size(); make(); readColors();
     window.addEventListener('resize', function () { size(); make(); });
     window.addEventListener('pointermove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
     document.addEventListener('visibilitychange', function () { cancelAnimationFrame(raf); if (!document.hidden) raf = requestAnimationFrame(frame); });
@@ -70,7 +77,7 @@
     var c = document.createElement('canvas'); c.className = 'fx-confetti'; c.setAttribute('aria-hidden', 'true');
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     c.width = innerWidth * dpr; c.height = innerHeight * dpr; document.body.appendChild(c);
-    var ctx = c.getContext('2d'), cols = ['#3ee6b0', '#5aa9ff', '#f4727f', '#f6b94a', '#a78bfa', '#ffffff'], bits = [], i;
+    var ctx = c.getContext('2d'), cs = getComputedStyle(document.documentElement), cols = ['--accent', '--accent2', '--pink', '--orange', '--violet'].map(function (n) { return cs.getPropertyValue(n).trim() || '#999'; }), bits = [], i;
     for (i = 0; i < 110; i++) {
       var a = -Math.PI / 2 + (Math.random() - .5) * 1.6, v = (Math.random() * 11 + 7) * dpr;
       bits.push({ x: c.width / 2, y: c.height * .72, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: (Math.random() * 6 + 4) * dpr, rot: Math.random() * 6, vr: (Math.random() - .5) * .4, col: cols[i % cols.length] });

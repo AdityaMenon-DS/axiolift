@@ -1,0 +1,134 @@
+"""Release 5: Menon split, simple sign-up, first-run guide, demo videos, photo estimate. Run: python -m unittest test_release5 -v"""
+import base64
+import os
+import tempfile
+import unittest
+from datetime import date
+
+_tmp = tempfile.mkdtemp()
+os.environ["FITPULSE_DB"] = os.path.join(_tmp, "t5.db")
+os.environ["FITPULSE_SECRET"] = "test-secret"
+
+import app as fp  # noqa: E402
+
+C = fp.app.test_client()
+N = [0]
+JPEG = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 200).decode()
+
+
+def signup(**extra):
+    N[0] += 1
+    r = C.post("/api/auth/register", json={"email": f"r5_{N[0]}@example.com", "password": "password123", **extra})
+    assert r.status_code == 201, r.json
+    return {"Authorization": "Bearer " + r.json["token"]}, r.json
+
+
+class R5(unittest.TestCase):
+    def test_register_needs_only_email_and_password(self):
+        h, r = signup()
+        self.assertTrue(r["user"]["name"])
+        self.assertFalse(r["user"]["onboarded"])
+        self.assertEqual(r["user"]["calorie_target"], 2200)
+        bad = C.post("/api/auth/register", json={"email": "nope", "password": "password123"})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_onboarding_flag_and_targets(self):
+        h, _ = signup()
+        u = C.put("/api/me", json={"name": "Menon", "weight_unit": "kg", "creatine_opt": True, "creatine_dose_g": 3, "caffeine_limit_mg": 300,
+                                    "calorie_target": 2600, "onboarded": True}, headers=h).json
+        self.assertTrue(u["onboarded"])
+        self.assertEqual((u["name"], u["calorie_target"]), ("Menon", 2600))
+        self.assertTrue(C.get("/api/me", headers=h).json["onboarded"])
+
+    def test_menon_split_can_be_added_back(self):
+        h, _ = signup()
+        routines = C.get("/api/routines", headers=h).json
+        self.assertEqual(len(routines), 3)
+        for r in routines:
+            C.delete(f"/api/routines/{r['routine_id']}", headers=h)
+        self.assertEqual(C.get("/api/routines", headers=h).json, [])
+        r = C.post("/api/routines/from-template", json={"split": "menon"}, headers=h)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(len(r.json["created"]), 3)
+        again = C.post("/api/routines/from-template", json={"split": "menon"}, headers=h)
+        self.assertEqual(again.status_code, 400)  # nothing duplicated
+        names = [x["routine_name"] for x in C.get("/api/routines", headers=h).json]
+        self.assertEqual(sorted(names), sorted(n for n, _ in fp.seed_data.STARTERS))
+        pick = C.post("/api/routines/from-template", json={"split": "menon", "days": [fp.seed_data.STARTERS[0][0]]}, headers=h)
+        self.assertEqual(pick.status_code, 400)
+
+    def test_custom_exercise_gets_demo_video(self):
+        h, _ = signup()
+        fp.find_demo_video = lambda name, equip="": "dQw4w9WgXcQ"
+        r = C.post("/api/exercises", json={"exercise_name": "Cable Z Press", "muscle_group": "Shoulders", "equipment": "Cable"}, headers=h)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json["video_id"], "dQw4w9WgXcQ")
+        items = C.get("/api/exercises?q=Cable Z", headers=h).json["items"]
+        self.assertEqual(items[0]["video_id"], "dQw4w9WgXcQ")
+
+    def test_backfill_video_for_old_custom_exercise(self):
+        h, _ = signup()
+        fp.find_demo_video = lambda name, equip="": None
+        eid = C.post("/api/exercises", json={"exercise_name": "Old Custom Move", "muscle_group": "Back", "equipment": "Cable"}, headers=h).json["exercise_id"]
+        first = C.post(f"/api/exercises/{eid}/find-video", json={}, headers=h).json
+        self.assertTrue(first.get("checked"))  # already looked a moment ago, so no repeat lookup
+        db = fp.dbm.connect(fp.app.config["DB_PATH"], direct=True)
+        db.execute("UPDATE exercises SET video_checked=NULL WHERE exercise_id=?", (eid,))
+        db.commit(); db.close()
+        fp.find_demo_video = lambda name, equip="": "abcdefghijk"
+        self.assertEqual(C.post(f"/api/exercises/{eid}/find-video", json={}, headers=h).json["video_id"], "abcdefghijk")
+        self.assertEqual(C.post("/api/exercises/999999/find-video", json={}, headers=h).status_code, 404)
+
+    def test_photo_estimate_and_log(self):
+        h, _ = signup()
+        self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 503)  # not configured
+        fp.ANTHROPIC_API_KEY = "test"
+        calls = []
+
+        def fake(media, b64, context):
+            calls.append(context)
+            return {"dish_name": "Dal and rice", "items": [{"name": "Rice", "grams": "200", "calories": 260, "protein": 5, "carbs": 57, "fat": 0.5},
+                                                           {"name": "Dal", "grams": 150, "calories": 180, "protein": 9, "carbs": 22, "fat": 6}],
+                    "questions": [] if context else ["How much ghee was used?"], "confidence": "medium", "note": ""}
+        fp.call_vision = fake
+        try:
+            self.assertTrue(C.get("/api/config").json["photo_ai"])
+            r = C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h)
+            self.assertEqual(r.status_code, 200, r.json)
+            self.assertEqual(r.json["questions"], ["How much ghee was used?"])
+            self.assertEqual(r.json["items"][0]["grams"], 200.0)
+            r2 = C.post("/api/food-photo/estimate", json={"image": JPEG, "context": "1 tsp ghee"}, headers=h)
+            self.assertEqual(r2.json["questions"], [])
+            self.assertEqual(calls[-1], "1 tsp ghee")
+            self.assertEqual(r2.json["remaining"], fp.PHOTO_PER_DAY - 2)
+            bad = C.post("/api/food-photo/estimate", json={"image": "data:image/gif;base64," + base64.b64encode(b"GIF89a....").decode()}, headers=h)
+            self.assertEqual(bad.status_code, 400)
+            self.assertEqual(C.post("/api/food-photo/estimate", json={"image": "nonsense"}, headers=h).status_code, 400)
+            log = C.post("/api/food-photo/log", json={"name": "Dal and rice", "serving": "350 g (photo estimate)", "calories": 440, "protein": 14, "carbs": 79, "fat": 6.5,
+                                                       "meal_type": "lunch", "log_date": date.today().isoformat()}, headers=h)
+            self.assertEqual(log.status_code, 201)
+            day = C.get("/api/food-logs?date=" + date.today().isoformat(), headers=h).json
+            self.assertEqual(day["totals"]["calories"], 440)
+            self.assertEqual(day["meals"]["lunch"][0]["food_name"], "Photo: Dal and rice")
+            # photo meals stay private and out of search
+            self.assertEqual(C.get("/api/foods?q=Photo: Dal", headers=h).json["items"], [])
+            h2, _ = signup()
+            self.assertEqual(C.get("/api/foods?q=Photo%3A%20Dal", headers=h2).json["items"], [])
+            self.assertEqual(C.post("/api/food-photo/log", json={"name": "x", "calories": 0, "meal_type": "lunch"}, headers=h).status_code, 400)
+        finally:
+            fp.ANTHROPIC_API_KEY = ""
+
+    def test_photo_daily_limit(self):
+        h, _ = signup()
+        fp.ANTHROPIC_API_KEY = "test"
+        fp.call_vision = lambda m, b, c: {"dish_name": "x", "items": [], "questions": [], "confidence": "low", "note": "no food"}
+        try:
+            for _ in range(fp.PHOTO_PER_DAY):
+                self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 200)
+            self.assertEqual(C.post("/api/food-photo/estimate", json={"image": JPEG}, headers=h).status_code, 429)
+        finally:
+            fp.ANTHROPIC_API_KEY = ""
+
+
+if __name__ == "__main__":
+    unittest.main()
