@@ -282,3 +282,5 @@ h1 { font-size: 2.2rem; }
 a.btn, a.btn:hover { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .todo, .product, .tilt { transform: none !important; }
 .card, .main h1 { will-change: auto; }
+.gwrap { padding: 4px 0; } .gwrap > div { border-radius: 999px; overflow: hidden; color-scheme: light; }
+.gwrap iframe { border: 0 !important; }

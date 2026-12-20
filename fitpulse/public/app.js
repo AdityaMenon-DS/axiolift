@@ -74,7 +74,8 @@ const THEMES = [
   { id: 'paper', name: 'Paper', note: 'Light, warm off-white with forest green.', sw: ['#f3efe7', '#fffcf6', '#2f6f5e', '#b0793e', '#2a2620'] },
   { id: 'daylight', name: 'Daylight', note: 'Light, cool white with indigo.', sw: ['#eef1f6', '#ffffff', '#4b5fc0', '#3a8fb7', '#1d2433'] },
 ];
-function currentTheme() { try { const t = localStorage.getItem('fp_theme2'); if (THEMES.some(x => x.id === t)) return t; } catch (_) { /* private mode */ } return 'original'; }
+function currentTheme() { return 'original';
+  /* theme picker removed */  try { const t = localStorage.getItem('fp_theme2'); if (THEMES.some(x => x.id === t)) return t; } catch (_) { /* private mode */ } return 'original'; }
 function applyTheme(id) {
   const t = THEMES.find(x => x.id === id) || THEMES[0];
   document.documentElement.setAttribute('data-theme', t.id);
@@ -289,7 +290,7 @@ const AuthView = {
     function drawGoogle() {
       if (!gid.value || !gbtn.value || !(window.google && window.google.accounts)) return;
       google.accounts.id.initialize({ client_id: gid.value, callback: onGoogle });
-      google.accounts.id.renderButton(gbtn.value, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 300 });
+      google.accounts.id.renderButton(gbtn.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
     }
     onMounted(async () => {
       try { const c = await api('/config'); if (c.google_client_id) { await loadGsi(); gid.value = c.google_client_id; } } catch (_) { /* Google sign-in is optional */ }
@@ -811,7 +812,7 @@ const NutritionView = {
         <div v-if="ph.open" class="card stack" style="background:var(--bg2)">
           <div class="row between"><b><Icon name="camera"/> Estimate calories from a photo</b><button class="iconbtn" aria-label="Close photo estimate" @click="ph.open=false">✕</button></div>
           <div class="small muted">Take or choose a photo of the plate from above, in good light. The photo is only used to work out the estimate and isn't saved. It's a guess, usually within 20 to 30%, so check the numbers.</div>
-          <div v-if="!ph.img || !ph.res"><label for="ph-file" class="btn" style="display:inline-block;cursor:pointer">{{ ph.busy ? 'Working it out…' : (ph.img ? 'Try another photo' : 'Take or choose a photo') }}</label><input id="ph-file" type="file" accept="image/*" capture="environment" :disabled="ph.busy" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"></div>
+          <div v-if="!ph.img || !ph.res" class="row" style="gap:10px;flex-wrap:wrap"><label for="ph-cam" class="btn" style="cursor:pointer">{{ ph.busy ? 'Working it out…' : 'Take a photo' }}</label><label for="ph-gal" class="btn ghost" style="cursor:pointer">Choose from gallery</label><input id="ph-cam" type="file" accept="image/*" capture="environment" :disabled="ph.busy" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"><input id="ph-gal" type="file" accept="image/*" :disabled="ph.busy" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"></div>
           <div v-if="ph.busy" class="small muted">Looking at your plate… this takes up to 20 seconds.</div>
           <div v-if="ph.err" class="notice err" role="alert">{{ ph.err }}</div>
           <template v-if="ph.res && !ph.busy">
@@ -824,7 +825,7 @@ const NutritionView = {
             <div v-if="ph.res.items.length" class="small">Total ≈ <b>{{ Math.round(phTotals.cal) }} kcal</b> · P {{ nf(phTotals.p) }} g · C {{ nf(phTotals.c) }} g · F {{ nf(phTotals.f) }} g. Change the grams if a portion looks off.</div>
             <div><label for="ph-x">Anything else about this meal? (optional)</label><input id="ph-x" v-model="ph.extra" placeholder="e.g. 2 rotis with ghee, sweet lassi"></div>
             <div class="row wrap"><button v-if="ph.res.items.length" class="btn" @click="logPhoto">Add to {{ MEAL_LABELS[adding].toLowerCase() }}</button>
-              <button v-if="ph.res.questions.length || ph.extra" class="btn ghost" @click="estimatePhoto">Update estimate</button><label for="ph-file2" class="btn ghost" style="cursor:pointer">New photo</label><input id="ph-file2" type="file" accept="image/*" capture="environment" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"></div>
+              <button v-if="ph.res.questions.length || ph.extra" class="btn ghost" @click="estimatePhoto">Update estimate</button><label for="ph-cam2" class="btn ghost" style="cursor:pointer">Take photo</label><label for="ph-gal2" class="btn ghost" style="cursor:pointer">Gallery</label><input id="ph-cam2" type="file" accept="image/*" capture="environment" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"><input id="ph-gal2" type="file" accept="image/*" @change="pickPhoto" style="position:absolute;opacity:0;width:1px;height:1px"></div>
             <div v-if="ph.remaining!=null" class="small muted">{{ ph.remaining }} photo estimates left today.</div>
           </template></div>
         <div class="grid g2"><div><label for="food-q">Search foods or people</label><input id="food-q" v-model="q" placeholder="e.g. dal, biryani, hummus, or the name of who added it"></div>
@@ -1034,16 +1035,6 @@ const SettingsView = {
       <div v-if="f.creatine_opt" class="small muted">Creatine: your body makes and gets roughly 2 g a day from food, so a common plan is a 3 g supplement (3–5 g is the usual range). Skip it or ask a doctor first if you have kidney problems or take medication.</div>
       <div class="small muted">Targets are personal preferences only. FitPulse doesn't give medical advice; talk to a professional for health decisions. Changing the weight unit doesn't convert past entries.</div>
       <div><button class="btn" @click="save">Save changes</button></div></div>
-    <div class="card stack"><h3>Appearance</h3>
-      <div class="small muted">Pick a colour theme. It is saved on this device, so your phone and computer can look different.</div>
-      <div class="themes" role="radiogroup" aria-label="Colour theme">
-        <button v-for="t in THEMES" :key="t.id" type="button" class="themeopt" :class="{on: theme===t.id}" role="radio" :aria-checked="theme===t.id" @click="pickTheme(t.id)">
-          <span class="prev" :style="{background: t.sw[0]}"><span class="side"><i :style="{background: t.sw[2]}"></i><i :style="{background: t.sw[4], opacity: .35}"></i><i :style="{background: t.sw[4], opacity: .35}"></i></span><span class="body"><i :style="{background: t.sw[1]}"></i><i class="bar2" :style="{background: t.sw[2]}"></i><i class="bar2" :style="{background: t.sw[3]}"></i></span></span>
-          <b>{{ t.name }}</b><small>{{ t.note }}</small><span class="tick"><Icon name="check"/></span>
-        </button>
-      </div>
-      <label class="row" style="color:var(--text)"><input type="checkbox" v-model="fxOn" @change="toggleFx"> Animated background (floating dots and glow)</label>
-    </div>
     <div class="card stack" v-if="!standalone"><h3>Use FitPulse on your phone</h3>
       <p class="muted" style="margin:0">Install it like an app: home-screen icon, full-screen, no browser bar.</p>
       <div v-if="canInstall"><button class="btn" @click="install">Install FitPulse</button></div>
