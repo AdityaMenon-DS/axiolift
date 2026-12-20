@@ -350,7 +350,8 @@ const DashboardView = {
     const sessBars = computed(() => d.value ? d.value.workouts.weekly.map(w => ({ label: fmtDate(w.week_start), value: w.sessions })) : []);
     const ringSegs = computed(() => d.value ? [{ label: 'Eaten', value: d.value.nutrition.totals.calories, color: over.value ? C_ORANGE : C_LIME }] : []);
     const macroSegs = computed(() => d.value ? macroSegments(d.value.nutrition.totals) : []);
-    return { d, error, calPct, over, sessBars, t, quickWater, toggleCreatine, bodyWeight, MEALS_N, state, hm, nf, fmtDate, fmtLong, ringSegs, macroSegs, go: p => emit('go', p) };
+    const more = ref(false);
+    return { more, d, error, calPct, over, sessBars, t, quickWater, toggleCreatine, bodyWeight, MEALS_N, state, hm, nf, fmtDate, fmtLong, ringSegs, macroSegs, go: p => emit('go', p) };
   },
   template: `
   <div>
@@ -389,6 +390,8 @@ const DashboardView = {
         <div class="card"><h3>Consistency</h3><div class="stat">{{ d.workouts.streak_weeks }}<small>week{{ d.workouts.streak_weeks===1?'':'s' }} in a row</small></div><div class="small muted" style="margin-top:8px">Weeks with at least one session. Rest is part of training.</div></div>
         <div class="card"><h3>Avg sleep (7 d)</h3><div class="stat">{{ hm(d.sleep.avg_min_7d) }}</div><div class="small muted" style="margin-top:8px">{{ d.sleep.nights_logged_7d }} night{{ d.sleep.nights_logged_7d===1?'':'s' }} logged · goal {{ d.sleep.target_h }} h</div></div>
       </div>
+      <div class="row" style="justify-content:center;margin-bottom:16px"><button class="btn ghost sm" @click="more=!more">{{ more ? 'Show less' : 'Show charts and recent workouts' }}</button></div>
+      <template v-if="more">
       <div class="grid g2" style="margin-bottom:16px">
 
         <div class="card span2"><h3>Sessions per week</h3><BarChart :bars="sessBars" color="var(--accent)" :target="d.workouts.weekly_goal" unit="sessions" label="Sessions per week"/></div>
@@ -396,6 +399,7 @@ const DashboardView = {
       <div class="card"><h3>Recent workouts</h3>
         <div v-if="!d.workouts.recent.length" class="empty"><b>No workouts logged yet</b>Start with one of your saved routines.</div>
         <ul v-else class="list"><li v-for="s in d.workouts.recent" :key="s.session_id"><span class="chip">{{ fmtDate(s.session_date) }}</span><span class="grow">{{ s.routine_name || 'Workout' }}</span><b>{{ s.n_sets }} sets</b></li></ul></div>
+      </template>
     </template>
   </div>`,
 };

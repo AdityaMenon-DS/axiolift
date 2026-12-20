@@ -65,7 +65,7 @@
   }
   function onDown(e) {
     var b = e.target && e.target.closest ? e.target.closest('.btn, .tabs button, .nav button, .tabbar button') : null;
-    if (!b || reduce) return;
+    return; if (!b || reduce) return;
     var r = b.getBoundingClientRect(), s = document.createElement('i');
     s.className = 'ripple'; s.style.left = (e.clientX - r.left) + 'px'; s.style.top = (e.clientY - r.top) + 'px';
     b.appendChild(s); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 650);

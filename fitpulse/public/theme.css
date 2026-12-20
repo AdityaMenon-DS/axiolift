@@ -257,3 +257,28 @@ html[data-fx="off"] #fx-canvas, html[data-fx="off"] body::before, html[data-fx="
 .tabs.wrap button { white-space: normal; text-align: center; flex: 0 1 auto; max-width: 100%; }
 /* any button or chip keeps whole words together */
 .btn, .chip, .iconbtn { word-break: keep-all; overflow-wrap: normal; }
+
+/* ---- release 6: comfortable spacing, proper heading font ---- */
+:root { --display: 'Space Grotesk', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+h1, h2, h3 { letter-spacing: -.01em; font-weight: 600; line-height: 1.2; }
+h1 { font-size: 2.2rem; }
+.card h3 { font-size: .95rem; font-weight: 600; letter-spacing: 0; margin-bottom: 14px; }
+.stat { letter-spacing: -.015em; font-weight: 600; }
+.logo { letter-spacing: -.02em; font-weight: 700; }
+.donutsvg .dtop { letter-spacing: 0; font-weight: 600; }
+.card { padding: 24px; }
+.grid { gap: 20px; }
+.mini { gap: 12px; }
+.mrow { padding: 12px 14px; row-gap: 8px; }
+.mrow .row { margin-top: 2px; }
+.setgrid { row-gap: 12px; }
+@media (max-width: 760px) { .card { padding: 18px; } .grid { gap: 14px; } h1 { font-size: 1.8rem; } }
+
+/* release 7: remove glitchy decorative streaks */
+.btn::after, .bar > i::after, .ripple { display: none !important; animation: none !important; }
+.card::before, .todo::before, .banner::before, .product::before, .nav button::before { display: none !important; }
+.btn, .tabs button, .nav button, .tabbar button { overflow: hidden; isolation: isolate; }
+.btn:hover { transform: none; }
+a.btn, a.btn:hover { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.todo, .product, .tilt { transform: none !important; }
+.card, .main h1 { will-change: auto; }
