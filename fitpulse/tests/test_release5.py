@@ -197,3 +197,26 @@ class R6(unittest.TestCase):
         r = C.post("/api/routines", json={"routine_name": "x", "exercises": [{"exercise_id": eid, "target_plan": "10, 8 ,x,6"}]}, headers=h)
         self.assertEqual(r.json["exercises"][0]["target_plan"], "10,8,6")
         self.assertEqual(r.json["exercises"][0]["target_sets"], 3)
+
+
+class R7(unittest.TestCase):
+    def test_switch_email_to_google(self):
+        h, r = signup()
+        h2, _ = signup()
+        old = fp.verify_google_credential
+        fp.GOOGLE_CLIENT_ID = "cid"
+        try:
+            fp.verify_google_credential = lambda c: {"email": "New.Google@Example.com", "email_verified": "true"}
+            C.post("/api/routines", json={"routine_name": "keepme", "exercises": []}, headers=h)
+            out = C.post("/api/me/switch-to-google", json={"credential": "x"}, headers=h)
+            self.assertEqual(out.status_code, 200, out.json)
+            self.assertEqual(out.json["user"]["email"], "new.google@example.com")
+            self.assertTrue(any(x["routine_name"] == "keepme" for x in C.get("/api/routines", headers=h).json))
+            # google login now reaches the same account
+            lg = C.post("/api/auth/google", json={"credential": "x"})
+            self.assertEqual(lg.json["user"]["user_id"], r["user"]["user_id"])
+            # a second user can't take an email that is already used
+            self.assertEqual(C.post("/api/me/switch-to-google", json={"credential": "x"}, headers=h2).status_code, 409)
+        finally:
+            fp.verify_google_credential = old
+            fp.GOOGLE_CLIENT_ID = ""

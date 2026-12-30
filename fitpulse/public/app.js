@@ -1043,6 +1043,28 @@ const SettingsView = {
     const f = reactive({ ...state.user }), msg = ref(''), err = ref('');
     const theme = ref(currentTheme()), fxOn = ref(document.documentElement.getAttribute('data-fx') !== 'off');
     function pickTheme(id) { theme.value = id; applyTheme(id); }
+    /* switch the sign-in email to a Google account (same account, nothing is lost) */
+    const gcfg = ref(''), gmail = ref(null), gMsg = ref(''), gErr = ref('');
+    function drawG() {
+      if (!gcfg.value || !gmail.value || !(window.google && window.google.accounts)) return;
+      google.accounts.id.initialize({ client_id: gcfg.value, callback: async resp => {
+        gMsg.value = ''; gErr.value = '';
+        try {
+          const r = await api('/me/switch-to-google', { method: 'POST', body: { credential: resp.credential } });
+          state.user = r.user; f.email = r.user.email;
+          gMsg.value = r.changed ? 'Done. You now sign in with ' + r.user.email + ' (Continue with Google). All your data is still here.' : 'That is already your sign-in email.';
+        } catch (e) { gErr.value = e.message; }
+      } });
+      google.accounts.id.renderButton(gmail.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
+    }
+    onMounted(async () => {
+      try {
+        const c = await api('/config'); if (!c.google_client_id) return;
+        if (!(window.google && window.google.accounts)) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+        gcfg.value = c.google_client_id;
+      } catch (_) { /* optional */ }
+    });
+    watch([gcfg, gmail], () => nextTick(drawG));
     function toggleFx() { applyFx(fxOn.value); }
     async function save() { err.value = ''; try { state.user = await api('/me', { method: 'PUT', body: f }); toast('Settings saved'); } catch (e) { err.value = e.message; } }
     async function exportData() {
@@ -1089,7 +1111,7 @@ const SettingsView = {
     window.addEventListener('fp-install-ready', onReady);
     onUnmounted(() => window.removeEventListener('fp-install-ready', onReady));
     async function install() { const e = window.__fpInstall; if (!e) return; e.prompt(); await e.userChoice; window.__fpInstall = null; canInstall.value = false; }
-    return { state, waUrl, f, err, save, exportData, del, canInstall, standalone, isIOS, install, calc, result, calcErr, ready, applyTargets, GOALS, ACTS, unit, nf, sec, changePw, newCode, state, THEMES, theme, fxOn, pickTheme, toggleFx };
+    return { state, waUrl, f, err, save, exportData, del, canInstall, standalone, isIOS, install, calc, result, calcErr, ready, applyTargets, GOALS, ACTS, unit, nf, sec, changePw, newCode, state, THEMES, theme, fxOn, pickTheme, gcfg, gmail, gMsg, gErr,  toggleFx };
   },
   template: `
   <div class="stack" style="max-width:720px">
@@ -1150,6 +1172,11 @@ const SettingsView = {
     <div class="card stack"><h3>Getting started guide</h3><p class="muted" style="margin:0">Walk through goals, water, creatine and caffeine, and a quick tour of the app.</p><div><button class="btn ghost" @click="state.guide=true">Open the guide</button></div></div>
     <div v-if="state.wa" class="card stack"><h3>Suggestions &amp; feedback</h3><p class="muted" style="margin:0">Missing a food or exercise, found a bug, or have an idea for Axiolift? Message the developer on WhatsApp.</p>
       <div><a class="btn" :href="waUrl()" target="_blank" rel="noopener">Message on WhatsApp</a></div></div>
+    <div v-if="gcfg" class="card stack"><h3>Sign-in email</h3>
+      <p class="muted" style="margin:0">You sign in with <b>{{ state.user.email }}</b>. Want to use your Google account's email instead? Choose it below. Your workouts, food, sleep and settings stay exactly as they are, because only the email on your account changes.</p>
+      <div class="gwrap" style="justify-content:flex-start"><div ref="gmail"></div></div>
+      <div v-if="gMsg" class="notice ok" role="status">{{ gMsg }}</div><div v-if="gErr" class="notice err" role="alert">{{ gErr }}</div>
+      <div class="small muted">If that Google email already has its own Axiolift account, it can't be used. Nothing is merged or deleted.</div></div>
     <div class="card stack"><h3>Your data</h3><p class="muted" style="margin:0">Axiolift stores your account, workouts, routines, food entries, custom foods and sleep logs, and nothing else. You control it.</p>
       <div class="row wrap"><button class="btn ghost" @click="exportData">Download my data (JSON)</button><button class="btn danger" @click="del">Delete my account &amp; data</button></div></div>
   </div>`,

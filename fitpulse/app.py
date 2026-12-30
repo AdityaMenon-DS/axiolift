@@ -457,6 +457,30 @@ def google_login():
     return jsonify(token=make_token(user["user_id"], user["token_version"]), user=public_user(user)), (201 if created else 200)
 
 
+@app.post("/api/me/switch-to-google")
+@login_required
+def switch_to_google():
+    """Change the sign-in email to the one on a verified Google account. The account (and all its data) stays the same."""
+    d = request.get_json(silent=True) or {}
+    if not GOOGLE_CLIENT_ID:
+        return err("Google sign-in isn't set up on this server yet.", 503)
+    claims = verify_google_credential(d.get("credential"))
+    if not claims:
+        return err("Google sign-in failed. Please try again.", 401)
+    email = claims["email"].strip().lower()
+    db = get_db()
+    me_ = g.user
+    if email == (me_["email"] or "").lower():
+        return jsonify(user=public_user(me_), changed=False)
+    if db.execute("SELECT 1 FROM users WHERE email=? AND user_id<>?", (email, me_["user_id"])).fetchone():
+        return err("That Google email already has its own Axiolift account, so it can't be used here. "
+                   "Use a different Google account, or delete the other account first.", 409)
+    db.execute("UPDATE users SET email=? WHERE user_id=?", (email, me_["user_id"]))
+    db.commit()
+    user = db.execute("SELECT * FROM users WHERE user_id=?", (me_["user_id"],)).fetchone()
+    return jsonify(user=public_user(user), changed=True)
+
+
 @app.post("/api/auth/login")
 def login():
     d = request.get_json(silent=True) or {}
