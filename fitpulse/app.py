@@ -1,4 +1,6 @@
-"""FitPulse backend: Flask + SQLite.
+"""Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE.
+
+Axiolift backend: Flask + SQLite.
 
 Run:  python app.py        -> http://127.0.0.1:5000
 Env:  FITPULSE_DB (local SQLite path), FITPULSE_SECRET (token signing key),
@@ -162,7 +164,7 @@ def init_db():
         raise RuntimeError("Set DATABASE_URL (Postgres) in your Vercel project settings; SQLite can't persist on Vercel.")
     db = dbm.connect(app.config["DB_PATH"], direct=True)
     try:
-        with open(os.path.join(BASE_DIR, "schema.sql")) as f:
+        with open(os.path.join(BASE_DIR, "schema", "schema.sql")) as f:
             schema = f.read()
         if dbm.USE_PG:
             db.execute("SELECT pg_advisory_xact_lock(724001)")  # serialise cold-start setup
@@ -186,21 +188,21 @@ def init_db():
                         db.execute("UPDATE users SET onboarded=1")
                     if table == "food_items" and col == "source":  # foods users made before sharing existed stay private
                         db.execute("UPDATE food_items SET source='custom' WHERE user_id IS NOT NULL")
-        with open(os.path.join(BASE_DIR, "schema_v2.sql")) as f:
+        with open(os.path.join(BASE_DIR, "schema", "schema_v2.sql")) as f:
             v2 = f.read()
         if dbm.USE_PG:
             if db.execute("SELECT to_regclass('public.weight_logs') AS t").fetchone()["t"] is None:
                 db.executescript(dbm.pg_schema(v2))
         else:
             db.executescript(v2)
-        with open(os.path.join(BASE_DIR, "schema_v3.sql")) as f:
+        with open(os.path.join(BASE_DIR, "schema", "schema_v3.sql")) as f:
             v3 = f.read()
         if dbm.USE_PG:
             if db.execute("SELECT to_regclass('public.caffeine_logs') AS t").fetchone()["t"] is None:
                 db.executescript(dbm.pg_schema(v3))
         else:
             db.executescript(v3)
-        with open(os.path.join(BASE_DIR, "schema_v4.sql")) as f:
+        with open(os.path.join(BASE_DIR, "schema", "schema_v4.sql")) as f:
             v4 = f.read()
         if dbm.USE_PG:
             if db.execute("SELECT to_regclass('public.ai_usage') AS t").fetchone()["t"] is None:
@@ -692,7 +694,7 @@ def find_demo_video(name, equipment=""):
             vid = items[0]["id"]["videoId"] if items else None
         else:
             url = "https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": query, "sp": "EgIQAQ=="})
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; FitPulse)", "Accept-Language": "en"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; Axiolift)", "Accept-Language": "en"})
             with urllib.request.urlopen(req, timeout=5) as r:
                 html = r.read(900000).decode("utf-8", "ignore")
             m = re.search(r'"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"', html) or re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', html)

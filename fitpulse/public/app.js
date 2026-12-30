@@ -1,4 +1,5 @@
-/* FitPulse frontend – Vue 3 (global build, no bundler). */
+/* Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE. */
+/* Axiolift frontend – Vue 3 (global build, no bundler). */
 const { createApp, ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
 /* ------------------------------------------------------------------ helpers */
@@ -13,7 +14,7 @@ const KG_PER_LB = 0.45359237;
 let pickerSeq = 0;
 
 const state = reactive({ token: localStorage.getItem('fp_token'), user: null, toast: '', video: null, wa: null, guide: false, photoAi: false });
-const waUrl = () => state.wa ? `https://wa.me/${state.wa}?text=${encodeURIComponent('FitPulse suggestion: ')}` : null;
+const waUrl = () => state.wa ? `https://wa.me/${state.wa}?text=${encodeURIComponent('Axiolift suggestion: ')}` : null;
 const ytSearchUrl = name => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name.replace(/\(.*?\)/g, '') + ' proper form tutorial');
 const ytWatchUrl = id => 'https://www.youtube.com/watch?v=' + id;
 const ytEmbedUrl = id => 'https://www.youtube-nocookie.com/embed/' + id + '?rel=0';
@@ -64,7 +65,7 @@ const Icon = {
 
 /* ------------------------------------------------------------------ colour themes (saved on this device) */
 const THEMES = [
-  { id: 'original', name: 'Original', note: 'The classic FitPulse look: deep navy with mint and sky blue. The default.', sw: ['#0b0f1a', '#12182b', '#41dfb9', '#57aff7', '#e8ecf6'] },
+  { id: 'original', name: 'Original', note: 'The classic Axiolift look: deep navy with mint and sky blue. The default.', sw: ['#0b0f1a', '#12182b', '#41dfb9', '#57aff7', '#e8ecf6'] },
   { id: 'slate', name: 'Slate', note: 'Calm blue-grey with soft teal. Toned down.', sw: ['#0f1319', '#171c25', '#67b2a1', '#7a9cc6', '#e4e8ee'] },
   { id: 'forest', name: 'Forest', note: 'Deep green with sage and sand.', sw: ['#0e1411', '#161f19', '#8fb996', '#c2b280', '#e3eae4'] },
   { id: 'ocean', name: 'Ocean', note: 'Navy with steel blue.', sw: ['#0c1420', '#142033', '#6ea8d6', '#7fc0c8', '#e2e9f2'] },
@@ -302,7 +303,7 @@ const AuthView = {
   template: `
   <div class="authwrap"><div class="authgrid">
    <div class="authhero">
-    <div class="hero">Fit<b>Pulse</b></div>
+    <div class="hero">Axio<b>lift</b></div>
     <p class="lead">Lift. Eat. Sleep. <em>Watch yourself get better</em>, one day at a time.</p>
     <div class="pills"><span><Icon name="dumbbell"/> Workouts &amp; PRs</span><span><Icon name="utensils"/> 5-meal tracker</span><span><Icon name="droplet"/> Water &amp; creatine</span><span><Icon name="moon"/> Sleep</span><span><Icon name="scale"/> Body weight</span></div>
     <div class="marquee" aria-hidden="true"><div><span>SQUAT</span><span>BENCH</span><span>DEADLIFT</span><span>PROTEIN</span><span>SLEEP</span><span>REPEAT</span><span>SQUAT</span><span>BENCH</span><span>DEADLIFT</span><span>PROTEIN</span><span>SLEEP</span><span>REPEAT</span></div></div>
@@ -891,7 +892,7 @@ const NutritionView = {
             <div class="small muted" style="margin-top:10px">Amounts are typical (a 240 ml coffee has roughly 95 mg), so check labels, especially pre-workouts. About 400 mg a day is the usual limit for healthy adults; people who are pregnant, breastfeeding or sensitive are normally advised to have less (change your limit in Settings). Caffeine late in the day can cost you sleep. Not medical advice.</div></div>
           <div v-else class="muted">Loading…</div></div>
       </div>
-      <div class="notice warn" style="margin-bottom:16px">Nutrition values are <b>estimates</b> and vary by recipe, portion size and preparation method. Use custom foods for your own recipes. FitPulse is a logging tool, not medical advice.</div>
+      <div class="notice warn" style="margin-bottom:16px">Nutrition values are <b>estimates</b> and vary by recipe, portion size and preparation method. Use custom foods for your own recipes. Axiolift is a logging tool, not medical advice.</div>
       <div class="grid g2">
         <div v-for="m in meals" :key="m" class="card meal">
           <h3><span>{{ MEAL_LABELS[m] }}</span><span>{{ day.meal_totals[m] }} kcal</span></h3>
@@ -1046,7 +1047,7 @@ const SettingsView = {
     async function save() { err.value = ''; try { state.user = await api('/me', { method: 'PUT', body: f }); toast('Settings saved'); } catch (e) { err.value = e.message; } }
     async function exportData() {
       const data = await api('/me/export'); const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fitpulse-my-data.json'; a.click(); URL.revokeObjectURL(a.href);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'axiolift-my-data.json'; a.click(); URL.revokeObjectURL(a.href);
     }
     async function del() { if (!confirm('Permanently delete your account and ALL your data? This cannot be undone.')) return; await api('/me', { method: 'DELETE' }); logout(); }
     // nutrition goal calculator
@@ -1095,7 +1096,7 @@ const SettingsView = {
     <div class="pagehead"><div><h1>Settings</h1></div></div>
     <div v-if="err" class="notice err" role="alert">{{ err }}</div>
     <div class="card stack"><h3>Nutrition goal calculator</h3>
-      <p class="muted" style="margin:0">Pick your goal and enter your details. FitPulse works out calories, protein, carbs and fats for you. Or skip it and type your own targets below.</p>
+      <p class="muted" style="margin:0">Pick your goal and enter your details. Axiolift works out calories, protein, carbs and fats for you. Or skip it and type your own targets below.</p>
       <div class="tabs wrap" role="group" aria-label="Goal" style="margin:0"><button v-for="g in GOALS" :key="g[0]" :class="{on: calc.goal===g[0]}" @click="calc.goal=g[0]">{{ g[1] }} <span class="small" style="opacity:.7">· {{ g[2] }}</span></button></div>
       <div class="grid g2">
         <div><label for="c-sex">Sex</label><select id="c-sex" v-model="calc.sex"><option value="">Choose…</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select></div>
@@ -1130,11 +1131,11 @@ const SettingsView = {
         <div><label for="st-g">Weekly workout goal (sessions)</label><input id="st-g" type="number" min="1" max="14" v-model.number="f.weekly_goal"></div>
         <div><label for="st-s">Sleep goal (hours)</label><input id="st-s" type="number" min="3" max="14" step="0.5" v-model.number="f.sleep_target_h"></div></div>
       <div v-if="f.creatine_opt" class="small muted">Creatine: your body makes and gets roughly 2 g a day from food, so a common plan is a 3 g supplement (3–5 g is the usual range). Skip it or ask a doctor first if you have kidney problems or take medication.</div>
-      <div class="small muted">Targets are personal preferences only. FitPulse doesn't give medical advice; talk to a professional for health decisions. Changing the weight unit doesn't convert past entries.</div>
+      <div class="small muted">Targets are personal preferences only. Axiolift doesn't give medical advice; talk to a professional for health decisions. Changing the weight unit doesn't convert past entries.</div>
       <div><button class="btn" @click="save">Save changes</button></div></div>
-    <div class="card stack" v-if="!standalone"><h3>Use FitPulse on your phone</h3>
+    <div class="card stack" v-if="!standalone"><h3>Use Axiolift on your phone</h3>
       <p class="muted" style="margin:0">Install it like an app: home-screen icon, full-screen, no browser bar.</p>
-      <div v-if="canInstall"><button class="btn" @click="install">Install FitPulse</button></div>
+      <div v-if="canInstall"><button class="btn" @click="install">Install Axiolift</button></div>
       <ol v-else-if="isIOS" class="small muted" style="margin:0;padding-left:18px"><li>Open this page in <b>Safari</b></li><li>Tap the <b>Share</b> button</li><li>Choose <b>Add to Home Screen</b></li></ol>
       <ol v-else class="small muted" style="margin:0;padding-left:18px"><li>Open the browser menu (⋮)</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b></li></ol>
       <div class="small muted">Workout, food and sleep data is saved to your account online, so you'll see the same data on your phone and laptop. An internet connection is needed to load and save it.</div></div>
@@ -1147,9 +1148,9 @@ const SettingsView = {
       <div class="row wrap"><input type="password" v-model="sec.pw" placeholder="Your password" style="max-width:240px" aria-label="Password to confirm" autocomplete="current-password"><button class="btn ghost" :disabled="!sec.pw" @click="newCode">{{ state.user.has_recovery_code ? 'Make a new recovery code' : 'Create recovery code' }}</button></div>
       <div v-if="sec.code" class="notice"><div class="small">Save this code now. It's shown only once:</div><div class="stat" style="letter-spacing:.08em;user-select:all">{{ sec.code }}</div></div></div>
     <div class="card stack"><h3>Getting started guide</h3><p class="muted" style="margin:0">Walk through goals, water, creatine and caffeine, and a quick tour of the app.</p><div><button class="btn ghost" @click="state.guide=true">Open the guide</button></div></div>
-    <div v-if="state.wa" class="card stack"><h3>Suggestions &amp; feedback</h3><p class="muted" style="margin:0">Missing a food or exercise, found a bug, or have an idea for FitPulse? Message the developer on WhatsApp.</p>
+    <div v-if="state.wa" class="card stack"><h3>Suggestions &amp; feedback</h3><p class="muted" style="margin:0">Missing a food or exercise, found a bug, or have an idea for Axiolift? Message the developer on WhatsApp.</p>
       <div><a class="btn" :href="waUrl()" target="_blank" rel="noopener">Message on WhatsApp</a></div></div>
-    <div class="card stack"><h3>Your data</h3><p class="muted" style="margin:0">FitPulse stores your account, workouts, routines, food entries, custom foods and sleep logs, and nothing else. You control it.</p>
+    <div class="card stack"><h3>Your data</h3><p class="muted" style="margin:0">Axiolift stores your account, workouts, routines, food entries, custom foods and sleep logs, and nothing else. You control it.</p>
       <div class="row wrap"><button class="btn ghost" @click="exportData">Download my data (JSON)</button><button class="btn danger" @click="del">Delete my account &amp; data</button></div></div>
   </div>`,
 };
@@ -1160,7 +1161,7 @@ const Guide = {
   emits: ['done'],
   setup(_, { emit }) {
     const step = ref(0), busy = ref(false), err = ref(''), result = ref(null), cerr = ref('');
-    const STEPS = ['Welcome', 'Your goal', 'Daily habits', 'How to use FitPulse'];
+    const STEPS = ['Welcome', 'Your goal', 'Daily habits', 'How to use Axiolift'];
     const u = state.user;
     const f = reactive({ name: u.name || '', goal: u.diet_goal || 'maintain', sex: u.sex || '', age: u.age || '', height: u.height_cm || '', weight: '',
       activity: u.activity || 'moderate', unit: u.weight_unit || 'kg', creatine: !!u.creatine_opt, dose: u.creatine_dose_g || 3, caffeine: u.caffeine_limit_mg || 400 });
@@ -1201,7 +1202,7 @@ const Guide = {
       <div class="gdots"><i v-for="(s,i) in STEPS" :key="s" :class="{on: i<=step}"></i></div>
 
       <div v-if="step===0" class="stack">
-        <h2 style="margin:0">Welcome to FitPulse</h2>
+        <h2 style="margin:0">Welcome to Axiolift</h2>
         <p class="muted" style="margin:0">Two minutes of setup makes the whole app personal: calorie and protein targets for your goal, a water target, and optional creatine and caffeine trackers. Everything can be changed later in Settings.</p>
         <div><label for="g-name">What should we call you?</label><input id="g-name" v-model="f.name" maxlength="40" autocomplete="name"></div>
         <div><label for="g-unit">Weight unit</label><select id="g-unit" v-model="f.unit"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select></div>
@@ -1235,12 +1236,12 @@ const Guide = {
       </div>
 
       <div v-else class="stack">
-        <h2 style="margin:0">How to get the most out of FitPulse</h2>
+        <h2 style="margin:0">How to get the most out of Axiolift</h2>
         <div class="gopt"><b><Icon name="dumbbell"/> Workouts</b><div class="small muted">Start from a routine (we added three to get you going; "Start from a split" can add more), then tap <b>Log workout</b> and enter reps and weight. Can't find an exercise? Create it and it's added for everyone, with a demo video.</div></div>
         <div class="gopt"><b><Icon name="utensils"/> Nutrition</b><div class="small muted">Search hundreds of foods, including Indian and British dishes, and log them to breakfast, lunch and so on. Add your own food once and everyone can find it.<span v-if="state.photoAi"> You can also estimate a plate from a photo.</span></div></div>
         <div class="gopt"><b><Icon name="dashboard"/> Dashboard</b><div class="small muted">Your calories, the daily checklist (water, creatine, caffeine) and your big-3 lifts in one view.</div></div>
         <div class="gopt"><b><Icon name="moon"/> Sleep and body weight</b><div class="small muted">Log them whenever you like. Charts appear after a few entries.</div></div>
-        <div class="gopt"><b><Icon name="settings"/> Settings</b><div class="small muted">Change targets, pick a colour theme, and install FitPulse on your phone's home screen. Reopen this guide there any time.</div></div>
+        <div class="gopt"><b><Icon name="settings"/> Settings</b><div class="small muted">Change targets, pick a colour theme, and install Axiolift on your phone's home screen. Reopen this guide there any time.</div></div>
         <div v-if="err" class="notice err" role="alert">{{ err }}</div>
       </div>
 
@@ -1272,9 +1273,9 @@ const App = {
   <AuthView v-if="!state.token"/>
   <div v-else-if="!state.user" class="authwrap"><div class="muted">Loading…</div></div>
   <div v-else class="shell">
-    <aside class="side"><div class="logo">Fit<b>Pulse</b></div>
+    <aside class="side"><div class="logo">Axio<b>lift</b></div>
       <nav class="nav" aria-label="Main"><button v-for="p in pages" :key="p[0]" :class="{on:page===p[0]}" :aria-current="page===p[0] ? 'page' : null" @click="page=p[0]"><span aria-hidden="true"><Icon :name="p[2]"/></span>{{ p[1] }}</button></nav>
-      <a v-if="state.wa" class="btn ghost sm" :href="waUrl()" target="_blank" rel="noopener" style="margin-bottom:8px;text-align:center">Suggest a feature</a><div class="small muted" style="padding:0 10px 8px">{{ state.user.email }}</div><button class="btn ghost sm" @click="logout">Log out</button></aside>
+      <a v-if="state.wa" class="btn ghost sm" :href="waUrl()" target="_blank" rel="noopener" style="margin-bottom:8px;text-align:center">Suggest a feature</a><div class="small muted" style="padding:0 10px 8px">{{ state.user.email }}</div><button class="btn ghost sm" @click="logout">Log out</button><div class="small muted" style="padding:10px 10px 0;font-size:.72rem">© 2026 Aditya Menon. All rights reserved.</div></aside>
     <main class="main">
       <DashboardView v-if="page==='dashboard'" :key="'d'+state.user.weight_unit" @go="p => page=p"/>
       <WorkoutsView v-else-if="page==='workouts'"/><NutritionView v-else-if="page==='nutrition'"/><SleepView v-else-if="page==='sleep'"/><BodyView v-else-if="page==='body'"/><SettingsView v-else/>

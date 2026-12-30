@@ -1,4 +1,6 @@
-"""Release 4 additions: more built-in foods (regional Indian, British, gym foods) and more exercises.
+"""Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE.
+
+Release 4 additions: more built-in foods (regional Indian, British, gym foods) and more exercises.
 
 Foods: (name, cuisine, serving, kcal, protein_g, carbs_g, fat_g). All values are APPROXIMATE per the stated
 serving (home-style cooking, typical oil/ghee); real values vary with recipe, portion and brand.

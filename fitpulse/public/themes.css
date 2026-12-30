@@ -1,4 +1,4 @@
-/* FitPulse theme catalogue: each theme only sets colours (variables). Chosen in Settings → Appearance and saved on the device. */
+/* Axiolift theme catalogue: each theme only sets colours (variables). Chosen in Settings → Appearance and saved on the device. */
 :root, :root[data-theme="original"] {
   color-scheme: dark;
   --bg: #0b0f1a; --bg-rgb: 11,15,26; --bg2: rgba(18,24,43,.72); --card: rgba(18,24,43,.66); --card-solid: #12182b; --line: rgba(255,255,255,.08);

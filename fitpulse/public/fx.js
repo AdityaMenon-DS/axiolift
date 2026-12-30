@@ -1,4 +1,5 @@
-/* FitPulse visual effects: particles, spotlight cards, tilt, button ripple, confetti.
+/* Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE. */
+/* Axiolift visual effects: particles, spotlight cards, tilt, button ripple, confetti.
    Plain JS (no framework). Everything is decoration: if this file fails, the app still works.
    Respects "reduce motion" and pauses when the tab is hidden. */
 (function () {

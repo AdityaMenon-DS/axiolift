@@ -1,4 +1,5 @@
-/* FitPulse 3.0 look: aurora background, glass cards, spotlight + tilt, animated gradients, floating dock.
+/* Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE. */
+/* Axiolift 3.0 look: aurora background, glass cards, spotlight + tilt, animated gradients, floating dock.
    Loaded after style.css so it overrides the base look. Pure decoration; layout is unchanged. */
 @property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 

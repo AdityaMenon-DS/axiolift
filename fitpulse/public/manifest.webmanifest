@@ -1,6 +1,6 @@
 {
-  "name": "FitPulse",
-  "short_name": "FitPulse",
+  "name": "Axiolift",
+  "short_name": "Axiolift",
   "description": "Workouts, nutrition and sleep tracking in one place.",
   "id": "/",
   "start_url": "/?source=pwa",

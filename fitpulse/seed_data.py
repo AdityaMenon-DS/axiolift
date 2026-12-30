@@ -1,4 +1,6 @@
-"""Seed datasets for FitPulse.
+"""Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE.
+
+Seed datasets for Axiolift.
 
 All nutrition values are APPROXIMATE estimates per the stated serving and vary by recipe,
 portion size and preparation. Replace/extend with a verified source (e.g. IFCT for Indian foods,
