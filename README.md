@@ -1,117 +1,66 @@
-# FitPulse
+<div align="center">
 
-**A free workout, calorie and sleep tracker that installs on your phone.**
+# Axiolift
 
-Log your lifts, track what you eat across four cuisines, record your sleep, and see simple insights built only from your own data. Built with Flask, Vue 3 and SQLite/Postgres. No build step, no ads, no tracking.
+**Workouts, nutrition and sleep in one fast, installable web app.**
 
-> Started as a capstone project (Digital Humanities & Data Skills minor), now free for anyone to use and learn from.
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3-000000?logo=flask)
+![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)
+![Postgres](https://img.shields.io/badge/Postgres%20%7C%20SQLite-336791?logo=postgresql&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)
+![Licence](https://img.shields.io/badge/licence-all%20rights%20reserved-red)
 
-## Features
+</div>
 
-**Workouts**
-- Log exercises, sets, reps, weight, date and notes
-- 59-exercise library with muscle-group and equipment tags, plus your own custom exercises
-- Every exercise has a ▶ demo video (YouTube) so you can check your form
-- Reusable routines (Push / Pull / Legs starters included), full session history you can edit or delete
-- Progress tracking: volume, personal records, estimated 1RM, weekly streak
-- 
+> **Proprietary software.** The code is public to view only. Copying, redistributing or deploying it is not permitted without written permission. See [LICENSE](LICENSE).
 
-**Nutrition**
-- Meal diary (breakfast, lunch, dinner, snacks)
-- 143 foods across Indian, American, European/Western and Arabic/Middle Eastern cuisines, plus custom foods
-- Calories against your personal daily target, macros where available
-- Values are approximate estimates, not medical advice
+## What it does
 
-**Sleep**
-- Bedtime and wake time (handles sleeping past midnight), quality rating, notes, weekly trends
-
-**Dashboard**
-- Plain-language insights from your own logs, such as "your squat volume is up 12% this month". No scores, no judgement.
-
-**Privacy**
-- Hashed passwords, signed login tokens, every query scoped to your account
-- Download all your data as JSON, or delete your account and everything in it from Settings
-
-**On your phone**
-- Installable web app (PWA): home-screen icon, full-screen, phone-first layout
-- Works on iPhone, Android and desktop from one codebase
-
-## Quick start (local)
-
-```bash
-git clone <this-repo-url>
-cd fitpulse
-pip install -r requirements.txt
-python app.py                  # http://127.0.0.1:5000
-```
-
-The SQLite database is created and seeded on first start. Create an account on the login screen.
-
-The frontend loads Vue 3 from the unpkg CDN and fonts from Google Fonts, so the first load needs internet.
-
-Run the tests: `python -m unittest test_api -v`
-
-## Deploy to Vercel (use it on your phone)
-
-Vercel can't keep a SQLite file, so production uses Postgres. Locally nothing changes: SQLite is used whenever `DATABASE_URL` isn't set.
-
-1. Push this repo to GitHub.
-2. On [vercel.com](https://vercel.com): **Add New → Project**, import the repo, framework preset **Other**, leave build settings empty.
-3. **Storage → Create → Neon (Postgres)** and connect it to the project. This adds `DATABASE_URL` automatically.
-4. **Settings → Environment Variables:** add `FITPULSE_SECRET` with a long random string (`python -c "import secrets;print(secrets.token_hex(32))"`). Keep it private; changing it later logs everyone out.
-5. **Deploy** (redeploy if you added the variables afterwards). Tables and seed data are created on the first request.
-6. Open `https://<your-project>.vercel.app` on your phone, then add it to the home screen:
-   - iPhone: Safari → Share → **Add to Home Screen**
-   - Android: browser menu → **Install app**
-
-Your data lives in your own Neon database, so your phone and laptop show the same account. The app shell is cached, but your data is not: logging needs an internet connection.
+| Area | Highlights |
+|---|---|
+| **Guided workouts** | Start a routine, pick each exercise, tick off sets, optional rest timer with hydration tips |
+| **Routines and splits** | Exact reps per set, Push/Pull/Legs, Upper/Lower, custom splits, 200+ exercises with demo videos |
+| **Nutrition** | 400+ foods (Indian, British, American, Middle Eastern and more), 5-meal diary, calorie and macro targets, photo-based calorie estimate |
+| **Progress** | Volume, personal records, estimated 1RM, powerlifting Big 3, body-weight trend |
+| **Sleep and habits** | Sleep log, water, creatine and caffeine checklist |
+| **Accounts** | Email or Google sign-in, recovery code, JSON export and full account deletion |
+| **Installable** | PWA for iPhone, Android and desktop, works from one codebase |
 
 ## Tech stack
 
-| Layer | Choice |
-|---|---|
-| Backend | Flask 3 REST API under `/api` |
-| Database | SQLite locally, Postgres (Neon) on Vercel, 9 tables with foreign keys, CHECK/UNIQUE constraints and indexes |
-| Frontend | Vue 3 (global build from CDN), hand-drawn SVG charts, no bundler |
-| Auth | Werkzeug password hashing, signed 30-day bearer tokens |
-| Mobile | PWA: web manifest, service worker, safe-area aware CSS |
-| Tests | `unittest` with the Flask test client (9 tests) |
+- **Backend:** Flask 3, REST API, signed tokens, SQLite locally and Neon Postgres in production
+- **Frontend:** Vue 3 (no build step), hand-written CSS, SVG charts, service worker
+- **Hosting:** Vercel (serverless Python) with a Postgres database
+- **Tests:** `python -m unittest discover -s tests -t .`
 
-## Project layout
+## Project structure
 
 ```
-app.py          Flask app: auth, REST API, dashboard maths, serves the frontend
-db.py           SQLite locally / Postgres on Vercel (same SQL, translated)
-schema.sql      Database schema
-seed_data.py    Exercises, demo video IDs, 143-food catalogue, partner concept items
-test_api.py     API tests
-api/index.py    Vercel serverless entry point
-vercel.json     Vercel routing
-public/
-  index.html, style.css, app.js     The Vue app
-  manifest.webmanifest, sw.js, icons/   Installable-app files
+api/            Vercel serverless entry point
+public/         Frontend: app.js, styles, service worker, icons, manifest
+app.py          Flask API and business logic
+db.py           SQLite / Postgres adapter
+schema/        Database schema (additive migrations only)
+seed_*.py       Food and exercise catalogues
+docs/SETUP.md   Environment variables, deployment and Google sign-in setup
+tests/         Automated tests
 ```
 
-## How the numbers are calculated
+## Run locally (for evaluation)
 
-- **Total volume** = Σ (weight × reps) over all logged sets
-- **Personal record** = heaviest weight logged for an exercise (also shows best session volume and best estimated 1RM)
-- **Estimated 1RM** = Epley formula: weight × (1 + reps / 30)
-- **Weekly streak** = consecutive Monday-start weeks with at least one session; the current week doesn't break it until it ends
-- **Sleep duration** = (wake − bed) mod 24 h, one entry per night
+```bash
+cd fitpulse
+pip install -r requirements.txt
+python app.py        # http://127.0.0.1:5000
+```
 
-## Notes and limitations
+Deployment and configuration are covered in [docs/SETUP.md](fitpulse/docs/SETUP.md).
 
-- Nutrition values are approximate estimates, not from a single source. Check them against IFCT or USDA before relying on them. FitPulse is not medical or dietetic advice.
-- Exercise demo videos are third-party YouTube content shown for reference. If one won't play in the popup, use the "Open on YouTube" button.
-- The **Partner** page is a proposed concept for the capstone. FitPulse is not affiliated with or endorsed by Gymshark, there is no partnership, and `FITPULSE10` is **not** an active discount code. Product links open Gymshark's real site for reference; prices and stock are Gymshark's, and seasonal colours get retired, so some links may go out of stock.
-- Changing the weight unit in Settings doesn't convert past entries.
-- No password reset or email verification yet.
+## Privacy and safety
 
-## Roadmap ideas
+Passwords are hashed, every query is scoped to the signed-in user, and users can export or delete all their data. Nutrition values are estimates, and Axiolift gives no medical advice.
 
-Barcode scanning, wearable sync, password reset, offline logging, charts export.
+## Copyright
 
-## Contributing
-
-Issues and pull requests are welcome. Please keep the app free of ads and tracking.
+© 2026 Aditya Menon. All rights reserved. "Axiolift" and its logo are the property of the author.
