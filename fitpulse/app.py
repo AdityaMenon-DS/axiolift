@@ -81,6 +81,7 @@ NEW_EX_COLS = [  # shared custom exercises (release 3)
     ("shared", "INTEGER NOT NULL DEFAULT 0"), ("author_name", "TEXT"), ("created_at", "TEXT"),
     ("video_checked", "TEXT"),  # release 5: when we last looked for a demo video (custom exercises)
 ]
+NEW_RE_COLS = [("target_plan", "TEXT NOT NULL DEFAULT ''")]  # release 6: exact reps per set, e.g. "12,16,24,24"
 MEAL_CHECK = "CHECK (meal_type IN ('breakfast','mid_morning','lunch','snacks','dinner'))"
 
 
@@ -176,7 +177,7 @@ def init_db():
             return {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
 
         # additive migrations: only ever add columns/tables, never remove or rewrite user data
-        for table, cols in (("users", NEW_USER_COLS), ("food_items", NEW_FOOD_COLS), ("exercises", NEW_EX_COLS)):
+        for table, cols in (("users", NEW_USER_COLS), ("food_items", NEW_FOOD_COLS), ("exercises", NEW_EX_COLS), ("routine_exercises", NEW_RE_COLS)):
             have = columns(table)
             for col, ddl in cols:
                 if col not in have:
@@ -228,8 +229,17 @@ def init_db():
                 db.execute("UPDATE routines SET routine_name=? WHERE routine_name=? AND user_id IN (SELECT user_id FROM users WHERE starter_v=1)"
                            " AND NOT EXISTS (SELECT 1 FROM routines r2 WHERE r2.user_id=routines.user_id AND r2.routine_name=?)", (new, old, new))
         # everyone gets the default routines once (existing routines are never touched or removed)
-        for u in db.execute("SELECT user_id FROM users WHERE starter_v=0").fetchall():
-            add_starter_routines(db, u["user_id"])
+        for u in db.execute("SELECT user_id FROM users WHERE starter_v<2").fetchall():
+            # an existing "Menon (Shoulders & Squats)" keeps its exercises but gets the exact reps per set (once, blanks only)
+            for rname, exs in seed_data.STARTERS:
+                for item in exs:
+                    if isinstance(item[1], (list, tuple)):
+                        db.execute(
+                            "UPDATE routine_exercises SET target_plan=?, target_sets=?, target_reps=? WHERE target_plan='' AND exercise_id IN"
+                            " (SELECT exercise_id FROM exercises WHERE exercise_name=? AND user_id IS NULL) AND routine_id IN"
+                            " (SELECT routine_id FROM routines WHERE routine_name=? AND user_id=?)",
+                            (",".join(str(x) for x in item[1]), len(item[1]), item[1][0], item[0], rname, u["user_id"]))
+            add_starter_routines(db, u["user_id"])  # adds only the routines they don't have yet
         if db.execute("SELECT COUNT(*) FROM food_items WHERE source='builtin'").fetchone()[0] == 0:
             db.executemany(
                 "INSERT INTO food_items (food_name, cuisine, serving_description, calories, protein, carbohydrates, fats)"
@@ -350,12 +360,15 @@ def register():
 def _make_starter_routine(db, uid, rname, exs):
     rid = db.execute("INSERT INTO routines (user_id, routine_name) VALUES (?,?)", (uid, rname)).lastrowid
     pos = 0
-    for ename, sets, reps in exs:
+    for item in exs:
+        ename, rest = item[0], item[1:]
+        plan = ",".join(str(x) for x in rest[0]) if isinstance(rest[0], (list, tuple)) else ""
+        sets, reps = (len(rest[0]), rest[0][0]) if plan else (rest[0], rest[1])
         ex = db.execute("SELECT exercise_id FROM exercises WHERE exercise_name=? AND user_id IS NULL", (ename,)).fetchone()
         if ex:
             db.execute(
-                "INSERT INTO routine_exercises (routine_id, exercise_id, position, target_sets, target_reps) VALUES (?,?,?,?,?)",
-                (rid, ex["exercise_id"], pos, sets, reps),
+                "INSERT INTO routine_exercises (routine_id, exercise_id, position, target_sets, target_reps, target_plan) VALUES (?,?,?,?,?,?)",
+                (rid, ex["exercise_id"], pos, sets, reps, plan),
             )
             pos += 1
     return rid
@@ -368,7 +381,7 @@ def add_starter_routines(db, uid):
         if rname.lower() in have:
             continue
         _make_starter_routine(db, uid, rname, exs)
-    db.execute("UPDATE users SET starter_v=1 WHERE user_id=?", (uid,))
+    db.execute("UPDATE users SET starter_v=2 WHERE user_id=?", (uid,))
 
 
 def create_user(db, name, email, pw_hash, target=2200):
@@ -940,7 +953,7 @@ def food_photo_log():
 # --------------------------------------------------------------------------- routines
 def _routine_dict(db, r):
     items = rows(db.execute(
-        "SELECT re.id, re.exercise_id, re.position, re.target_sets, re.target_reps, e.exercise_name, e.muscle_group, e.equipment"
+        "SELECT re.id, re.exercise_id, re.position, re.target_sets, re.target_reps, re.target_plan, e.exercise_name, e.muscle_group, e.equipment"
         " FROM routine_exercises re JOIN exercises e ON e.exercise_id=re.exercise_id"
         " WHERE re.routine_id=? ORDER BY re.position", (r["routine_id"],)))
     return {"routine_id": r["routine_id"], "routine_name": r["routine_name"], "notes": r["notes"], "exercises": items}
@@ -955,9 +968,15 @@ def _save_routine_exercises(db, rid, exercises):
             continue
         ts = int(num(ex.get("target_sets", 3), 1, 20) or 3)
         tr = int(num(ex.get("target_reps", 10), 1, 100) or 10)
+        plan = []
+        for x in str(ex.get("target_plan") or "").replace(" ", "").split(",")[:20]:
+            if x.isdigit() and 1 <= int(x) <= 100:
+                plan.append(int(x))
+        if plan:  # exact reps for each set
+            ts, tr = len(plan), plan[0]
         db.execute(
-            "INSERT INTO routine_exercises (routine_id, exercise_id, position, target_sets, target_reps) VALUES (?,?,?,?,?)",
-            (rid, eid, pos, ts, tr),
+            "INSERT INTO routine_exercises (routine_id, exercise_id, position, target_sets, target_reps, target_plan) VALUES (?,?,?,?,?,?)",
+            (rid, eid, pos, ts, tr, ",".join(map(str, plan))),
         )
 
 

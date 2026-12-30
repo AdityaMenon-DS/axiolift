@@ -406,6 +406,7 @@ const DashboardView = {
 };
 
 /* ------------------------------------------------------------------ workouts */
+const mmss = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 const WorkoutsView = {
   components: { LineChart, ExercisePicker, Big3Card },
   setup() {
@@ -440,9 +441,10 @@ const WorkoutsView = {
     const pick = ref('');
     const saving = ref(false);
     const emptySet = () => ({ repetitions: '', weight: '' });
-    async function addBlock(ex, nSets = 3, targetReps = '') {
+    async function addBlock(ex, nSets = 3, targetReps = '', plan = null) {
       if (draft.blocks.some(b => b.exercise_id === ex.exercise_id)) return;
-      const b = reactive({ exercise_id: ex.exercise_id, name: ex.exercise_name, muscle: ex.muscle_group, hint: '', sets: Array.from({ length: nSets }, () => ({ repetitions: targetReps, weight: '' })) });
+      const mk = plan && plan.length ? plan.map(r => ({ repetitions: r, weight: '', done: false })) : Array.from({ length: nSets }, () => ({ repetitions: targetReps, weight: '', done: false }));
+      const b = reactive({ exercise_id: ex.exercise_id, name: ex.exercise_name, muscle: ex.muscle_group, hint: '', sets: mk });
       draft.blocks.push(b);
       try { // prefill from last time so progressive overload is easy to track
         const last = await api('/last-sets/' + ex.exercise_id);
@@ -453,16 +455,59 @@ const WorkoutsView = {
       } catch (_) { /* hint is optional */ }
     }
     function addPicked(ev) { const ex = exercises.value.find(e => e.exercise_id === Number(ev.target.value)); if (ex) addBlock(ex); ev.target.value = ''; pick.value = ''; }
-    function loadRoutine(r) {
-      draft.id = null; draft.routine_name = r.routine_name; draft.blocks = [];
-      r.exercises.forEach(re => addBlock({ exercise_id: re.exercise_id, exercise_name: re.exercise_name, muscle_group: re.muscle_group }, re.target_sets, re.target_reps));
+    function loadRoutine(r, guided = false) {
+      draft.id = null; draft.routine_name = r.routine_name; draft.blocks = []; draft.date = todayISO();
+      r.exercises.forEach(re => addBlock({ exercise_id: re.exercise_id, exercise_name: re.exercise_name, muscle_group: re.muscle_group }, re.target_sets, re.target_reps,
+        re.target_plan ? re.target_plan.split(',').map(Number).filter(n => n > 0) : null));
+      live.on = guided; live.cur = null; endRest(false);
       tab.value = 'log'; window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    function resetDraft() { Object.assign(draft, { id: null, date: todayISO(), routine_name: '', notes: '', blocks: [] }); }
+    function resetDraft() { Object.assign(draft, { id: null, date: todayISO(), routine_name: '', notes: '', blocks: [] }); live.on = false; live.cur = null; endRest(false); }
+
+    /* ---- guided workout: pick an exercise, tick sets off, optional rest timer */
+    const live = reactive({ on: false, cur: null });
+    const restPref = (() => { try { const x = JSON.parse(localStorage.getItem('fp_rest') || '{}'); return { on: x.on !== false, secs: [30, 45, 60, 90, 120, 180].includes(x.secs) ? x.secs : 90 }; } catch (_) { return { on: true, secs: 90 }; } })();
+    const rest = reactive({ on: restPref.on, secs: restPref.secs, run: false, end: 0, total: 0, left: 0, tip: 0, base: 0 });
+    watch(() => [rest.on, rest.secs], () => { try { localStorage.setItem('fp_rest', JSON.stringify({ on: rest.on, secs: rest.secs })); } catch (_) { /* optional */ } });
+    const TIPS = ['Take a few sips of water. Small sips beat big gulps.', 'Hydrate now, your muscles are about 75% water.', 'Breathe in through your nose, out slowly.', 'Shake out your arms and shoulders.', 'Check your form on the last set. Quality reps first.', 'Wipe the bench or handles down and re-grip.', 'Relax your jaw and unclench your hands.'];
+    const tip = computed(() => TIPS[(rest.tip) % TIPS.length]);
+    let restTimer = null;
+    function beep() { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = new A(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .08; o.start(); setTimeout(() => { o.stop(); c.close(); }, 350); } catch (_) { /* sound is optional */ } }
+    function startRest(secs) {
+      rest.total = secs || rest.secs; rest.end = Date.now() + rest.total * 1000; rest.left = rest.total; rest.base = Math.floor(Math.random() * 2); rest.tip = rest.base; rest.run = true;
+      clearInterval(restTimer);
+      restTimer = setInterval(() => {
+        rest.left = Math.max(0, Math.ceil((rest.end - Date.now()) / 1000));
+        rest.tip = rest.base + Math.floor(Math.max(0, rest.total - rest.left) / 8);
+        if (rest.left <= 0) { endRest(true); }
+      }, 250);
+    }
+    function endRest(done) {
+      clearInterval(restTimer); restTimer = null;
+      if (done === true && rest.run) { beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) { /* optional */ } toast('Rest over. Next set!'); }
+      rest.run = false;
+    }
+    function addRest(d) { rest.end += d * 1000; rest.total = Math.max(5, rest.total + d); }
+    onUnmounted(() => clearInterval(restTimer));
+    const totalSets = computed(() => draft.blocks.reduce((n, b) => n + b.sets.length, 0));
+    const doneSets = computed(() => draft.blocks.reduce((n, b) => n + b.sets.filter(s => s.done).length, 0));
+    const livePct = computed(() => totalSets.value ? Math.round(100 * doneSets.value / totalSets.value) : 0);
+    const nextUp = computed(() => { for (const b of draft.blocks) { const i = b.sets.findIndex(s => !s.done); if (i >= 0) return `${b.name}, set ${i + 1}`; } return ''; });
+    function toggleSet(b, s) {
+      if (!s.done && !(Number(s.repetitions) > 0)) { toast('Enter the reps first'); return; }
+      s.done = !s.done;
+      if (!s.done) return;
+      if (b.sets.every(x => x.done)) { toast(b.name + ' done'); live.cur = null; }
+      if (rest.on && doneSets.value < totalSets.value) startRest();
+    }
+    function addLiveSet() { const b = draft.blocks[live.cur]; if (!b) return; const l = b.sets[b.sets.length - 1]; b.sets.push({ repetitions: l ? l.repetitions : '', weight: l ? l.weight : '', done: false }); }
+    function startBlank() { resetDraft(); live.on = true; tab.value = 'log'; }
+    function addLiveBlock(ex) { addBlock(ex); live.cur = null; }
 
     async function saveSession() {
       err.value = ''; saving.value = true;
-      const sets = draft.blocks.flatMap(b => b.sets.map(s => ({ exercise_id: b.exercise_id, repetitions: s.repetitions, weight: s.weight === '' ? 0 : s.weight })));
+      const sets = draft.blocks.flatMap(b => b.sets.filter(s => !live.on || s.done).map(s => ({ exercise_id: b.exercise_id, repetitions: s.repetitions, weight: s.weight === '' ? 0 : s.weight })));
+      if (!sets.length) { err.value = 'Tick off at least one set first.'; saving.value = false; return; }
       try {
         const body = { session_date: draft.date, routine_name: draft.routine_name, notes: draft.notes, sets };
         if (draft.id) await api('/sessions/' + draft.id, { method: 'PUT', body }); else await api('/sessions', { method: 'POST', body });
@@ -490,7 +535,7 @@ const WorkoutsView = {
     async function saveRoutine() {
       err.value = '';
       try {
-        const body = { routine_name: rb.name, notes: rb.notes, exercises: rb.items.map(i => ({ exercise_id: i.exercise_id, target_sets: i.target_sets, target_reps: i.target_reps })) };
+        const body = { routine_name: rb.name, notes: rb.notes, exercises: rb.items.map(i => ({ exercise_id: i.exercise_id, target_sets: i.target_sets, target_reps: i.target_reps, target_plan: i.target_plan || '' })) };
         if (rb.id) await api('/routines/' + rb.id, { method: 'PUT', body }); else await api('/routines', { method: 'POST', body });
         showRB.value = false; await loadRoutines(); toast('Routine saved');
       } catch (e) { err.value = e.message; }
@@ -532,7 +577,7 @@ const WorkoutsView = {
     const ytLink = e => (e.video_id ? ytWatchUrl(e.video_id) : ytSearchUrl(e.exercise_name));
     const ytLinkFor = (eid, name) => { const e = exercises.value.find(x => x.exercise_id === eid); return e && e.video_id ? ytWatchUrl(e.video_id) : ytSearchUrl(name); };
     return { addBlock, loadExercises, sq, big, splits, sp, showSplit, EQUIP, curSplit, splitMuscles, selectSplit, toggle, buildSplit, rbPick, ytLink, ytLinkFor, demo, tab, unit, exercises, meta, routines, sessions, err, draft, pick, saving, addPicked, loadRoutine, resetDraft, saveSession, editSession, delSession, openSession, groupSets,
-      rb, showRB, newRoutine, editRoutine, rbAdd, rbMove, saveRoutine, delRoutine, lib, filtered, ce, addCustomExercise, trained, prog, progEx, metric, progPoints, metricLabel, nf, fmtDate, state };
+      live, rest, tip, startRest, endRest, addRest, totalSets, doneSets, livePct, nextUp, toggleSet, addLiveSet, startBlank, addLiveBlock, mmss, rb, showRB, newRoutine, editRoutine, rbAdd, rbMove, saveRoutine, delRoutine, lib, filtered, ce, addCustomExercise, trained, prog, progEx, metric, progPoints, metricLabel, nf, fmtDate, state };
   },
   template: `
   <div>
@@ -540,8 +585,57 @@ const WorkoutsView = {
     <div class="tabs" role="tablist"><button v-for="t in [['routines','Routines'],['progress','Progress'],['log','Log workout'],['history','History'],['library','Exercise library']]" :key="t[0]" :class="{on:tab===t[0]}" @click="tab=t[0]" role="tab">{{ t[1] }}</button></div>
     <div v-if="err" class="notice err" role="alert" style="margin-bottom:12px">{{ err }}</div>
 
+    <!-- LIVE (guided) WORKOUT -->
+    <div v-if="tab==='log' && live.on" class="stack live">
+      <div class="card stack">
+        <div class="row between wrap"><div><div class="small muted">Guided workout</div><h2 style="margin:2px 0 0">{{ draft.routine_name || 'Workout' }}</h2></div>
+          <div class="row"><span class="chip accent">{{ doneSets }} / {{ totalSets }} sets</span><button class="btn ghost sm" @click="live.on=false">Simple view</button></div></div>
+        <div class="bar"><i :style="{width: livePct+'%'}"></i></div>
+        <div class="row wrap restopts"><label class="row" style="color:var(--text)"><input type="checkbox" v-model="rest.on"> Rest timer between sets</label>
+          <div v-if="rest.on" class="tabs wrap" role="group" aria-label="Rest length"><button v-for="n in [30,45,60,90,120,180]" :key="n" :class="{on: rest.secs===n}" @click="rest.secs=n">{{ mmss(n) }}</button></div></div>
+      </div>
+
+      <template v-if="live.cur===null">
+        <div class="muted">Choose what to train next. You can do them in any order.</div>
+        <div v-if="!draft.blocks.length" class="empty"><b>No exercises yet</b>Add your first exercise below.</div>
+        <div class="grid g2"><button v-for="(b,bi) in draft.blocks" :key="b.exercise_id" type="button" class="exchoice" :class="{done: b.sets.length && b.sets.every(s => s.done)}" @click="live.cur=bi">
+          <span class="row between"><b>{{ b.name }}</b><span v-if="b.sets.length && b.sets.every(s => s.done)" class="chip accent">Done</span><span v-else class="chip">{{ b.sets.filter(s => s.done).length }}/{{ b.sets.length }}</span></span>
+          <span class="small muted">{{ b.muscle }}</span>
+          <span class="small">Plan: {{ b.sets.map(s => s.repetitions || '?').join(' / ') }} reps</span></button></div>
+        <div class="card stack">
+          <ExercisePicker :exercises="exercises" :meta="meta" label="Add another exercise" @pick="addLiveBlock" @created="loadExercises"/>
+          <div><label for="lw-notes">Notes (optional)</label><textarea id="lw-notes" v-model="draft.notes" placeholder="How did it feel?"></textarea></div>
+          <div class="row between wrap"><div class="small muted">Only sets you tick off are saved.</div><div class="row"><button class="btn ghost" @click="resetDraft">Cancel</button><button class="btn" :disabled="saving || !doneSets" @click="saveSession">Finish workout</button></div></div>
+        </div>
+      </template>
+
+      <div v-else class="card stack">
+        <div class="row between wrap"><button class="btn ghost sm" @click="live.cur=null">← All exercises</button>
+          <div class="row"><button class="btn ghost sm" @click="demo(draft.blocks[live.cur].exercise_id, draft.blocks[live.cur].name)"><Icon name="play"/> Demo</button></div></div>
+        <div><h3 style="margin:0">{{ draft.blocks[live.cur].name }}</h3><span class="chip">{{ draft.blocks[live.cur].muscle }}</span>
+          <div v-if="draft.blocks[live.cur].hint" class="small muted" style="margin-top:6px">{{ draft.blocks[live.cur].hint }}</div></div>
+        <div class="setgrid"><div class="sh n">Set</div><div class="sh">Reps</div><div class="sh">Weight ({{ unit }})</div><div class="sh">Done</div>
+          <template v-for="(s,si) in draft.blocks[live.cur].sets" :key="si"><div class="n">{{ si+1 }}</div>
+            <input type="number" min="1" inputmode="numeric" v-model="s.repetitions" :disabled="s.done" placeholder="reps" :aria-label="'Set '+(si+1)+' reps'">
+            <input type="number" min="0" step="0.5" inputmode="decimal" v-model="s.weight" :disabled="s.done" placeholder="0" :aria-label="'Set '+(si+1)+' weight'">
+            <button class="iconbtn tick" :class="{on: s.done}" :aria-pressed="s.done" :aria-label="'Mark set '+(si+1)+(s.done ? ' not done' : ' done')" @click="toggleSet(draft.blocks[live.cur], s)"><Icon name="check"/></button></template></div>
+        <div class="row"><button class="btn ghost sm" @click="addLiveSet">+ Add set</button>
+          <button v-if="draft.blocks[live.cur].sets.length>1 && !draft.blocks[live.cur].sets[draft.blocks[live.cur].sets.length-1].done" class="btn ghost sm" @click="draft.blocks[live.cur].sets.pop()">– Remove last set</button></div>
+      </div>
+
+      <Teleport to="body"><div v-if="rest.run" class="restov" role="dialog" aria-modal="true" aria-label="Rest timer"><div class="restbox">
+        <div class="small muted">Rest</div>
+        <svg viewBox="0 0 120 120" class="restring" aria-hidden="true"><circle cx="60" cy="60" r="52" class="rt"/><circle cx="60" cy="60" r="52" class="rp" :style="{strokeDashoffset: 327 * (1 - (rest.total ? rest.left / rest.total : 0))}"/></svg>
+        <div class="restnum" aria-live="off">{{ mmss(rest.left) }}</div>
+        <div class="resttip"><Icon name="droplet"/> <span>{{ tip }}</span></div>
+        <div v-if="nextUp" class="small muted">Next up: {{ nextUp }}</div>
+        <div class="row" style="justify-content:center"><button class="btn ghost" @click="addRest(-15)">−15s</button><button class="btn ghost" @click="addRest(30)">+30s</button></div>
+        <button class="btn" @click="endRest(false)">Skip rest</button>
+      </div></div></Teleport>
+    </div>
+
     <!-- LOG -->
-    <div v-if="tab==='log'" class="stack">
+    <div v-else-if="tab==='log'" class="stack">
       <div class="card stack">
         <div class="grid g3">
           <div><label for="w-date">Date</label><input id="w-date" type="date" v-model="draft.date"></div>
@@ -550,7 +644,9 @@ const WorkoutsView = {
         </div>
         <div v-if="draft.id" class="notice warn">Editing a past workout. <a href="#" @click.prevent="resetDraft">Cancel edit</a></div>
       </div>
-      <div v-if="!draft.blocks.length" class="empty"><b>Nothing added yet</b>Pick a saved routine above or add an exercise below.</div>
+      <div v-if="!draft.blocks.length" class="card stack"><b>Start a guided workout</b><div class="small muted">Pick a routine, choose each exercise, tick sets off and get an optional rest timer.</div>
+        <div class="row wrap"><button v-for="r in routines" :key="r.routine_id" class="btn sm" @click="loadRoutine(r, true)">{{ r.routine_name }}</button><button class="btn ghost sm" @click="startBlank">Empty workout</button></div></div>
+      <div v-else class="row"><button class="btn sm" @click="live.on=true; live.cur=null">Switch to guided view</button></div>
       <div v-for="(b,bi) in draft.blocks" :key="b.exercise_id" class="exblock">
         <div class="row between wrap exhead"><div><b>{{ b.name }}</b> <span class="chip">{{ b.muscle }}</span><div v-if="b.hint" class="small muted">{{ b.hint }}</div></div><div class="row"><button class="btn ghost sm" :aria-label="'Watch demo: '+b.name" @click="demo(b.exercise_id, b.name)"><Icon name="play"/> Demo</button><a class="btn ghost sm" :href="ytLinkFor(b.exercise_id, b.name)" target="_blank" rel="noopener noreferrer" :aria-label="b.name+' on YouTube (opens in a new tab)'">YouTube ↗</a><button class="iconbtn" :aria-label="'Remove '+b.name" @click="draft.blocks.splice(bi,1)">✕</button></div></div>
         <div class="setgrid"><div class="sh n">Set</div><div class="sh">Reps</div><div class="sh">Weight ({{ unit }})</div><div class="sh"></div>
@@ -598,16 +694,17 @@ const WorkoutsView = {
       <div v-if="showRB" class="card stack"><h3>{{ rb.id ? 'Edit routine' : 'New routine' }}</h3>
         <div class="grid g2"><div><label for="r-name">Name</label><input id="r-name" v-model="rb.name" placeholder="e.g. Upper A"></div><div><label for="r-notes">Notes</label><input id="r-notes" v-model="rb.notes"></div></div>
         <ul class="list"><li v-for="(it,i) in rb.items" :key="it.exercise_id"><span class="grow"><b>{{ it.exercise_name }}</b> <span class="chip">{{ it.muscle_group }}</span> <button class="iconbtn" :aria-label="'Watch demo: '+it.exercise_name" @click="demo(it.exercise_id, it.exercise_name)"><Icon name="play"/></button></span>
-          <input type="number" min="1" style="width:64px" v-model.number="it.target_sets" :aria-label="'Target sets for '+it.exercise_name"><span class="muted small">sets ×</span>
-          <input type="number" min="1" style="width:64px" v-model.number="it.target_reps" :aria-label="'Target reps for '+it.exercise_name"><span class="muted small">reps</span>
+          <input type="number" min="1" style="width:64px" v-model.number="it.target_sets" @input="it.target_plan=''" :aria-label="'Target sets for '+it.exercise_name"><span class="muted small">sets ×</span>
+          <input type="number" min="1" style="width:64px" v-model.number="it.target_reps" @input="it.target_plan=''" :aria-label="'Target reps for '+it.exercise_name"><span class="muted small">reps</span>
+          <input class="planin" v-model="it.target_plan" placeholder="or exact reps: 12,16,24,24" :aria-label="'Exact reps per set for '+it.exercise_name">
           <button class="iconbtn" aria-label="Move up" @click="rbMove(i,-1)">↑</button><button class="iconbtn" aria-label="Move down" @click="rbMove(i,1)">↓</button><button class="iconbtn" aria-label="Remove" @click="rb.items.splice(i,1)">✕</button></li></ul>
         <ExercisePicker :exercises="exercises" :meta="meta" label="Add exercise to this routine (search or create your own)" @pick="rbPick" @created="loadExercises"/>
         <div class="row"><button class="btn" @click="saveRoutine">Save routine</button><button class="btn ghost" @click="showRB=false">Cancel</button></div></div>
       <div v-if="!routines.length && !showRB" class="empty"><b>No routines yet</b>Create one to start workouts in two taps.</div>
       <div class="grid g2"><div v-for="r in routines" :key="r.routine_id" class="card stack">
         <div class="row between"><h2 style="margin:0">{{ r.routine_name }}</h2><span class="chip">{{ r.exercises.length }} exercises</span></div>
-        <ul class="list"><li v-for="e in r.exercises" :key="e.id"><span class="grow">{{ e.exercise_name }}</span><button class="iconbtn" :aria-label="'Watch demo: '+e.exercise_name" @click="demo(e.exercise_id, e.exercise_name)"><Icon name="play"/></button><span class="muted small">{{ e.target_sets }} × {{ e.target_reps }}</span></li></ul>
-        <div class="row"><button class="btn sm" @click="loadRoutine(r)">Start workout</button><button class="btn ghost sm" @click="editRoutine(r)">Edit</button><button class="btn danger sm" @click="delRoutine(r)">Delete</button></div></div></div>
+        <ul class="list"><li v-for="e in r.exercises" :key="e.id"><span class="grow">{{ e.exercise_name }}</span><button class="iconbtn" :aria-label="'Watch demo: '+e.exercise_name" @click="demo(e.exercise_id, e.exercise_name)"><Icon name="play"/></button><span class="muted small">{{ e.target_plan ? e.target_plan.split(',').join(' / ') + ' reps' : e.target_sets + ' × ' + e.target_reps }}</span></li></ul>
+        <div class="row"><button class="btn sm" @click="loadRoutine(r, true)">Start workout</button><button class="btn ghost sm" @click="editRoutine(r)">Edit</button><button class="btn danger sm" @click="delRoutine(r)">Delete</button></div></div></div>
     </div>
 
     <!-- PROGRESS -->

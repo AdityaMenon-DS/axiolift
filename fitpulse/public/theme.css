@@ -284,3 +284,25 @@ a.btn, a.btn:hover { text-decoration: none; display: inline-flex; align-items: c
 .card, .main h1 { will-change: auto; }
 .gwrap { padding: 4px 0; } .gwrap > div { border-radius: 999px; overflow: hidden; color-scheme: light; }
 .gwrap iframe { border: 0 !important; }
+
+/* release 7: guided workout + rest timer */
+.exchoice { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; border-radius: var(--radius); border: 1px solid var(--line); background: rgba(var(--ov),.03); color: var(--text); cursor: pointer; font: inherit; transition: border-color .2s, background .2s; }
+.exchoice:hover, .exchoice:focus-visible { border-color: var(--accent); background: rgba(var(--accent-rgb),.06); }
+.exchoice.done { opacity: .7; border-color: rgba(var(--accent-rgb),.5); }
+.exchoice b { font-size: 1.05rem; }
+.restopts { gap: 14px; align-items: center; }
+.restopts .tabs { margin: 0; }
+.iconbtn.tick { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--muted); display: grid; place-items: center; }
+.iconbtn.tick.on { background: linear-gradient(100deg, var(--accent), var(--accent2)); color: var(--accent-ink); border-color: transparent; }
+.setgrid input:disabled { opacity: .55; }
+.planin { flex-basis: 100%; margin-top: 6px; }
+.restov { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 16px; background: rgba(5,8,16,.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.restbox { width: min(380px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 26px 22px; border-radius: 22px; border: 1px solid var(--line); background: var(--card, #121829); color: var(--text); }
+.restring { width: 190px; height: 190px; transform: rotate(-90deg); margin-bottom: -170px; }
+.restring circle { fill: none; stroke-width: 7; }
+.restring .rt { stroke: rgba(var(--ov),.1); }
+.restring .rp { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 327; transition: stroke-dashoffset .3s linear; }
+.restnum { font-family: var(--display); font-size: 3rem; font-weight: 600; height: 170px; display: grid; place-items: center; margin-bottom: 0; font-variant-numeric: tabular-nums; }
+.resttip { display: flex; gap: 10px; align-items: center; justify-content: center; max-width: 320px; color: var(--text); font-size: 1rem; line-height: 1.4; }
+.resttip svg { flex: none; color: var(--accent); width: 22px; height: 22px; }
+.restbox .btn { width: 100%; }

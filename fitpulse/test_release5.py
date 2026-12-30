@@ -178,3 +178,20 @@ class R5(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class R6(unittest.TestCase):
+    def test_exact_reps_per_set(self):
+        h, _ = signup()
+        rs = C.get("/api/routines", headers=h).json
+        sh = next(r for r in rs if r["routine_name"] == "Menon (Shoulders & Squats)")
+        lat = next(e for e in sh["exercises"] if e["exercise_name"] == "Lateral Raise")
+        self.assertEqual(lat["target_plan"], "12,16,24,24")
+        self.assertEqual(lat["target_sets"], 4)
+        dips = next(e for r in rs if r["routine_name"] == "Menon (Chest & Triceps)" for e in r["exercises"] if e["exercise_name"] == "Dips")
+        self.assertEqual(dips["target_plan"], "15,15,5")
+        # saving a routine keeps / validates the plan
+        eid = lat["exercise_id"]
+        r = C.post("/api/routines", json={"routine_name": "x", "exercises": [{"exercise_id": eid, "target_plan": "10, 8 ,x,6"}]}, headers=h)
+        self.assertEqual(r.json["exercises"][0]["target_plan"], "10,8,6")
+        self.assertEqual(r.json["exercises"][0]["target_sets"], 3)
