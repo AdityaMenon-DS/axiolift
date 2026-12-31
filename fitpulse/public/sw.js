@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Aditya Menon. All rights reserved. Proprietary: copying, redistribution or deployment without written permission is prohibited. See LICENSE. */
 /* Axiolift service worker: app shell cached for fast, installable launches.
    User data (/api) is NEVER cached; logging needs a connection. */
-const VERSION = 'axiolift-v17';
+const VERSION = 'axiolift-v18';
 const SHELL = ['/', '/style.css', '/theme.css', '/themes.css', '/fx.js', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
