@@ -1274,7 +1274,10 @@ const Guide = {
   emits: ['done'],
   setup(_, { emit }) {
     const step = ref(0), busy = ref(false), err = ref(''), result = ref(null), cerr = ref('');
-    const STEPS = ['Welcome', 'Your goal', 'Daily habits', 'How to use Axiolift'];
+    const STEPS = ['Welcome', 'Your goal', 'Daily habits', 'Workouts', 'Food', 'Progress', 'Make it yours'];
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const restOn = ref((() => { try { return JSON.parse(localStorage.getItem('fp_rest') || '{}').on !== false; } catch (_) { return true; } })());
+    function saveRest() { try { const x = JSON.parse(localStorage.getItem('fp_rest') || '{}'); x.on = restOn.value; localStorage.setItem('fp_rest', JSON.stringify(x)); } catch (_) { /* optional */ } }
     const u = state.user;
     const f = reactive({ name: u.name || '', goal: u.diet_goal || 'maintain', sex: u.sex || '', age: u.age || '', height: u.height_cm || '', weight: '',
       activity: u.activity || 'moderate', unit: u.weight_unit || 'kg', creatine: !!u.creatine_opt, dose: u.creatine_dose_g || 3, caffeine: u.caffeine_limit_mg || 400 });
@@ -1290,7 +1293,7 @@ const Guide = {
     }
     watch(() => [f.goal, f.sex, f.age, f.height, f.weight, f.activity, f.unit], () => { clearTimeout(ct); ct = setTimeout(runCalc, 300); });
     onMounted(runCalc);
-    async function finish(skip) {
+    async function finish(skip, goto) {
       busy.value = true; err.value = '';
       try {
         const body = { name: f.name, weight_unit: f.unit, creatine_opt: f.creatine, creatine_dose_g: f.dose, caffeine_limit_mg: f.caffeine, onboarded: true };
@@ -1302,21 +1305,23 @@ const Guide = {
         state.user = await api('/me', { method: 'PUT', body });
         toast(skip ? 'You can reopen this guide from Settings' : "You're all set");
         emit('done');
+        if (goto) location.hash = goto;
       } catch (e) { err.value = e.message; } finally { busy.value = false; }
     }
     const GOALS = [['cut', 'Cut', 'Lose fat'], ['maintain', 'Maintain', 'Stay the same'], ['bulk', 'Bulk', 'Build muscle']];
     const ACTS = [['sedentary', 'Little or no exercise'], ['light', 'Train 1–3 days a week'], ['moderate', 'Train 3–5 days a week'], ['high', 'Train 6–7 days a week'], ['athlete', 'Hard daily training / physical job']];
-    return { step, STEPS, f, ready, result, cerr, busy, err, finish, GOALS, ACTS, nf, state };
+    return { step, STEPS, isIOS, restOn, saveRest, f, ready, result, cerr, busy, err, finish, GOALS, ACTS, nf, state };
   },
   template: `
   <div class="modal" role="dialog" aria-modal="true" aria-label="Getting started guide">
     <div class="modalcard card stack guide">
       <div class="row between"><div class="small muted">Step {{ step+1 }} of {{ STEPS.length }} · {{ STEPS[step] }}</div><button class="btn ghost sm" :disabled="busy" @click="finish(true)">Skip for now</button></div>
-      <div class="gdots"><i v-for="(s,i) in STEPS" :key="s" :class="{on: i<=step}"></i></div>
+      <div class="gdots"><i v-for="(s,i) in STEPS" :key="s" :class="{on: i<=step}" role="button" tabindex="0" :aria-label="'Go to step '+(i+1)+': '+s" @click="step=i" @keydown.enter="step=i"></i></div>
 
       <div v-if="step===0" class="stack">
         <h2 style="margin:0">Welcome to Axiolift</h2>
-        <p class="muted" style="margin:0">Two minutes of setup makes the whole app personal: calorie and protein targets for your goal, a water target, and optional creatine and caffeine trackers. Everything can be changed later in Settings.</p>
+        <p class="muted" style="margin:0">One app for your <b>training</b>, <b>food</b>, <b>sleep</b> and <b>habits</b>. This quick guide (about 2 minutes) sets up your targets and shows you how everything works. You can skip it and reopen it any time from Settings.</p>
+        <div class="gtour"><div><Icon name="dumbbell"/><b>Train</b><span class="small muted">Guided workouts with a rest timer</span></div><div><Icon name="utensils"/><b>Eat</b><span class="small muted">Calories, macros and photo estimates</span></div><div><Icon name="moon"/><b>Recover</b><span class="small muted">Sleep, water, creatine, caffeine</span></div><div><Icon name="dashboard"/><b>See it</b><span class="small muted">Charts, records and trends</span></div></div>
         <div><label for="g-name">What should we call you?</label><input id="g-name" v-model="f.name" maxlength="40" autocomplete="name"></div>
         <div><label for="g-unit">Weight unit</label><select id="g-unit" v-model="f.unit"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select></div>
       </div>
@@ -1348,20 +1353,43 @@ const Guide = {
           <div style="margin-top:6px"><label for="g-caf">Daily limit (mg)</label><input id="g-caf" type="number" min="50" max="800" step="10" inputmode="numeric" v-model.number="f.caffeine"></div></div>
       </div>
 
+      <div v-else-if="step===3" class="stack">
+        <h2 style="margin:0">Your workouts</h2>
+        <p class="muted" style="margin:0">Open <b>Workouts</b>. You already have three routines ready (Back &amp; Biceps, Chest &amp; Triceps, Shoulders &amp; Squats).</p>
+        <ol class="gsteps"><li><b>Press Start workout</b> on a routine, or build your own with "New routine" or "Start from a split".</li><li><b>Pick an exercise</b> from the cards. Do them in any order.</li><li><b>Enter reps and weight</b> for each set, then tap the tick. Your last weights are filled in for you.</li><li><b>Rest between sets.</b> A timer counts down with hydration tips. Skip it any time.</li><li><b>Tap Finish workout.</b> Only ticked sets are saved, and new personal records are tracked for you.</li></ol>
+        <div class="gopt"><label class="row" style="color:var(--text)"><input type="checkbox" v-model="restOn" @change="saveRest"> Show the rest timer after each set</label><div class="small muted">You can change the length (30 seconds to 3 minutes) inside a workout.</div></div>
+        <div class="small muted">Can't find an exercise or machine? Create it once and it joins the shared library with a demo video, for everyone.</div>
+      </div>
+
+      <div v-else-if="step===4" class="stack">
+        <h2 style="margin:0">Your food</h2>
+        <p class="muted" style="margin:0">Open <b>Nutrition</b>. The <b>Diary</b> tab is your day, and <b>Trends &amp; charts</b> shows the history.</p>
+        <ol class="gsteps"><li><b>Tap + Add food</b> under a meal and search. There are 400+ foods: Indian, British, gym and street food and more.</li><li><b>Set the servings</b> (halves and quarters work) and the calories, protein, carbs and fats are added up for you.</li><li v-if="state.photoAi"><b>Not sure what's on the plate?</b> Take a photo or choose one from your gallery, check the amounts it suggests and add the meal.</li><li><b>Missing a food?</b> Add it once with its nutrition label and everyone can find it.</li><li><b>Log water and caffeine</b> with one tap, and tick creatine, on the same page.</li></ol>
+        <div class="notice">Nutrition values are estimates and vary by recipe and portion size. Axiolift is a tracking tool, not medical advice.</div>
+      </div>
+
+      <div v-else-if="step===5" class="stack">
+        <h2 style="margin:0">Seeing your progress</h2>
+        <div class="gopt"><b><Icon name="dashboard"/> Dashboard</b><div class="small muted">Today at a glance: calories eaten, your small daily checklist, your big-3 lifts (squat, bench, deadlift) and your streaks. Tap "Show charts and recent workouts" for the detail.</div></div>
+        <div class="gopt"><b><Icon name="utensils"/> Trends &amp; charts</b><div class="small muted">In Nutrition, switch to <b>Trends &amp; charts</b> to see calories, protein, carbs, fats, water, creatine and caffeine over 7 to 90 days.</div></div>
+        <div class="gopt"><b><Icon name="moon"/> Sleep and <Icon name="scale"/> Body</b><div class="small muted">Log them whenever you like. The charts and trend lines appear after a few entries, so a little each day beats a lot once a month.</div></div>
+        <div class="small muted">Tip: consistency matters more than perfection. A day you forget to log is fine, just carry on.</div>
+      </div>
+
       <div v-else class="stack">
-        <h2 style="margin:0">How to get the most out of Axiolift</h2>
-        <div class="gopt"><b><Icon name="dumbbell"/> Workouts</b><div class="small muted">Start from a routine (we added three to get you going; "Start from a split" can add more), then tap <b>Log workout</b> and enter reps and weight. Can't find an exercise? Create it and it's added for everyone, with a demo video.</div></div>
-        <div class="gopt"><b><Icon name="utensils"/> Nutrition</b><div class="small muted">Search hundreds of foods, including Indian and British dishes, and log them to breakfast, lunch and so on. Add your own food once and everyone can find it.<span v-if="state.photoAi"> You can also estimate a plate from a photo.</span></div></div>
-        <div class="gopt"><b><Icon name="dashboard"/> Dashboard</b><div class="small muted">Your calories, the daily checklist (water, creatine, caffeine) and your big-3 lifts in one view.</div></div>
-        <div class="gopt"><b><Icon name="moon"/> Sleep and body weight</b><div class="small muted">Log them whenever you like. Charts appear after a few entries.</div></div>
-        <div class="gopt"><b><Icon name="settings"/> Settings</b><div class="small muted">Change targets, pick a colour theme, and install Axiolift on your phone's home screen. Reopen this guide there any time.</div></div>
+        <h2 style="margin:0">Make it yours</h2>
+        <div class="gopt"><b><Icon name="settings"/> Put it on your home screen</b><div class="small muted"><template v-if="isIOS">On iPhone: open Axiolift in <b>Safari</b>, tap the Share button, then <b>Add to Home Screen</b>.</template><template v-else>On Android or desktop Chrome: open the browser menu and choose <b>Install app</b> (or <b>Add to Home screen</b>). Settings also has an install button.</template> It then opens full screen like a normal app.</div></div>
+        <div class="gopt"><b>Your account</b><div class="small muted">Settings lets you change your targets, switch your sign-in email to your Google account without losing anything, export all your data or delete it. Save your <b>recovery code</b> somewhere safe: it is the only way to reset a forgotten password.</div></div>
+        <div class="gopt"><b>Have an idea?</b><div class="small muted">Use "Suggest a feature" in the sidebar to message the developer.</div></div>
+        <h3 style="margin:6px 0 0">Where to start?</h3>
+        <div class="row wrap"><button class="btn" :disabled="busy" @click="finish(false, '#workouts')">Start my first workout</button><button class="btn ghost" :disabled="busy" @click="finish(false, '#nutrition')">Log my first meal</button><button class="btn ghost" :disabled="busy" @click="finish(false, '#dashboard')">Take me to the dashboard</button></div>
         <div v-if="err" class="notice err" role="alert">{{ err }}</div>
       </div>
 
       <div class="row between">
         <button class="btn ghost" :disabled="step===0 || busy" @click="step--">Back</button>
         <button v-if="step < STEPS.length-1" class="btn" @click="step++">Next</button>
-        <button v-else class="btn" :disabled="busy" @click="finish(false)">{{ busy ? 'Saving…' : 'Finish' }}</button>
+        <button v-else class="btn ghost" :disabled="busy" @click="finish(false)">{{ busy ? 'Saving…' : 'Just finish' }}</button>
       </div>
     </div>
   </div>`,
