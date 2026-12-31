@@ -220,3 +220,27 @@ class R7(unittest.TestCase):
         finally:
             fp.verify_google_credential = old
             fp.GOOGLE_CLIENT_ID = ""
+
+
+class R8(unittest.TestCase):
+    def test_insights(self):
+        h, _ = signup()
+        C.put("/api/me", json={"creatine_opt": True}, headers=h)
+        C.post("/api/water", json={"amount_ml": 500}, headers=h)
+        C.post("/api/creatine", json={"taken": True}, headers=h)
+        C.post("/api/caffeine", json={"amount_mg": 95, "source": "Coffee"}, headers=h)
+        f = C.get("/api/foods?q=rice", headers=h).json
+        fid = (f["items"] if isinstance(f, dict) else f)[0]["food_id"]
+        C.post("/api/food-logs", json={"food_id": fid, "meal_type": "lunch", "servings": 2}, headers=h)
+        r = C.get("/api/insights?days=7", headers=h)
+        self.assertEqual(r.status_code, 200, r.json)
+        d = r.json
+        self.assertEqual(len(d["days"]), 7)
+        today = d["days"][-1]
+        self.assertEqual(today["water_ml"], 500)
+        self.assertGreater(today["creatine_g"], 0)
+        self.assertEqual(today["caffeine_mg"], 95)
+        self.assertGreater(today["calories"], 0)
+        self.assertEqual(d["summary"]["creatine_streak"], 1)
+        self.assertEqual(d["summary"]["food_days"], 1)
+        self.assertEqual(C.get("/api/insights?days=500", headers=h).json["days"].__len__(), 120)

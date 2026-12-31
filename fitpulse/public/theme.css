@@ -307,3 +307,14 @@ a.btn, a.btn:hover { text-decoration: none; display: inline-flex; align-items: c
 .resttip { display: flex; gap: 10px; align-items: center; justify-content: center; max-width: 320px; color: var(--text); font-size: 1rem; line-height: 1.4; }
 .resttip svg { flex: none; color: var(--accent); width: 22px; height: 22px; }
 .restbox .btn { width: 100%; }
+
+/* release 8: logo mark + nutrition trends */
+.logo { display: flex; align-items: center; gap: 10px; }
+.logomark { border-radius: 10px; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.trends .tabs { margin: 0; }
+.trendstats .stat { margin: 4px 0; }
+.legend { gap: 16px; margin-top: 8px; }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 6px; }
+.hcell { aspect-ratio: 1; border-radius: 8px; background: rgba(var(--ov),.06); border: 1px solid var(--line); }
+.hcell.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; box-shadow: 0 0 12px rgba(var(--accent-rgb),.35); }

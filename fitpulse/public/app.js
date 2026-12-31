@@ -738,9 +738,93 @@ const WorkoutsView = {
 };
 
 /* ------------------------------------------------------------------ nutrition */
-const NutritionView = {
-  components: { BarChart, LineChart, DonutChart },
+
+/* ---- Nutrition trends: calories, macros, water, creatine, caffeine over time */
+const StackedBars = {
+  props: { days: Array, label: String },
+  setup(props) {
+    const W = 600, H = 240, P = { l: 40, r: 10, t: 22, b: 28 }, id = 'sb' + (++chartSeq);
+    const KEYS = [{ k: 'protein', c: C_BLUE, n: 'Protein' }, { k: 'carbs', c: C_ORANGE, n: 'Carbs' }, { k: 'fats', c: C_PINK, n: 'Fats' }];
+    const geo = computed(() => {
+      const ds = props.days || [];
+      const tot = d => d.protein + d.carbs + d.fats;
+      const hi = Math.max(...ds.map(tot), 0) * 1.15;
+      if (!hi) return null;
+      const slot = (W - P.l - P.r) / ds.length, bw = Math.min(34, slot * 0.66);
+      const y = v => P.t + (1 - v / hi) * (H - P.t - P.b);
+      return { slot, bw, step: Math.max(1, Math.ceil(ds.length / 8)),
+        ticks: [0, .5, 1].map(f => ({ v: (hi / 1.15) * f, y: y((hi / 1.15) * f) })),
+        items: ds.map((d, i) => { let acc = 0; const x = P.l + slot * i + (slot - bw) / 2;
+          const segs = KEYS.map(K => { const v = d[K.k]; const y0 = y(acc + v), h = y(acc) - y(acc + v); acc += v; return { ...K, v, y: y0, h }; });
+          return { x, label: fmtDate(d.date), total: tot(d), segs, top: y(tot(d)) }; }) };
+    });
+    return { geo, W, H, P, nf, KEYS, id };
+  },
+  template: `
+  <div v-if="!geo" class="empty"><b>No food logged in this period</b>Log meals to see your protein, carbs and fats here.</div>
+  <div v-else>
+    <svg class="chart pretty" :viewBox="'0 0 '+W+' '+H" role="img" :aria-label="label || 'Macros per day'">
+      <g v-for="t in geo.ticks" :key="t.y"><line class="grid-line" :x1="P.l" :x2="W-P.r" :y1="t.y" :y2="t.y"/><text :x="P.l-6" :y="t.y+4" text-anchor="end">{{ nf(Math.round(t.v)) }}g</text></g>
+      <g v-for="(b,i) in geo.items" :key="i">
+        <template v-for="s in b.segs" :key="s.k"><rect v-if="s.v>0" class="bar-rect" :x="b.x" :y="s.y" :width="geo.bw" :height="Math.max(s.h,0)" :fill="s.c" :opacity=".92" :style="{animationDelay:(i*30)+'ms'}"><title>{{ b.label }} · {{ s.n }}: {{ nf(s.v) }} g</title></rect></template>
+        <text v-if="i % geo.step === 0" :x="b.x+geo.bw/2" :y="H-9" text-anchor="middle">{{ b.label }}</text>
+      </g>
+    </svg>
+    <div class="row wrap legend"><span v-for="K in KEYS" :key="K.k" class="small"><span class="dot" :style="{background:K.c}"></span>{{ K.n }}</span></div>
+  </div>`,
+};
+
+const NutritionTrends = {
+  components: { BarChart, LineChart, StackedBars, DonutChart },
   setup() {
+    const range = ref(14), metric = ref('calories'), data = ref(null), err = ref('');
+    const METRICS = [['calories', 'Calories'], ['macros', 'Carbs, protein, fats'], ['water', 'Water'], ['creatine', 'Creatine'], ['caffeine', 'Caffeine']];
+    async function load() { try { err.value = ''; data.value = await api('/insights?days=' + range.value); } catch (e) { err.value = e.message; } }
+    onMounted(load); watch(range, load);
+    const lab = d => fmtDate(d.date);
+    const calBars = computed(() => data.value ? data.value.days.map(d => ({ label: lab(d), value: d.calories })) : []);
+    const waterBars = computed(() => data.value ? data.value.days.map(d => ({ label: lab(d), value: Math.round(d.water_ml / 100) / 10 })) : []);
+    const cafBars = computed(() => data.value ? data.value.days.map(d => ({ label: lab(d), value: d.caffeine_mg })) : []);
+    const protLine = computed(() => data.value ? data.value.days.filter(d => d.food).map(d => ({ label: lab(d), value: d.protein })) : []);
+    const avgSegs = computed(() => { const s = data.value && data.value.summary; return s ? [{ label: 'Protein', value: s.avg_protein * 4, color: C_BLUE }, { label: 'Carbs', value: s.avg_carbs * 4, color: C_ORANGE }, { label: 'Fats', value: s.avg_fats * 9, color: C_PINK }] : []; });
+    const cells = computed(() => data.value ? data.value.days.map(d => ({ date: d.date, on: d.creatine_g > 0, label: fmtDate(d.date) })) : []);
+    const s = computed(() => (data.value && data.value.summary) || {});
+    const t = computed(() => (data.value && data.value.targets) || {});
+    return { range, metric, METRICS, data, err, calBars, waterBars, cafBars, protLine, avgSegs, cells, s, t, nf };
+  },
+  template: `
+  <div class="stack trends">
+    <div class="row between wrap"><div class="tabs wrap" role="tablist" aria-label="Metric"><button v-for="m in METRICS" :key="m[0]" role="tab" :aria-selected="metric===m[0]" :class="{on: metric===m[0]}" @click="metric=m[0]">{{ m[1] }}</button></div>
+      <div class="tabs" role="group" aria-label="Time range"><button v-for="n in [7,14,30,90]" :key="n" :class="{on: range===n}" @click="range=n">{{ n }}d</button></div></div>
+    <div v-if="err" class="notice err" role="alert">{{ err }}</div>
+    <div v-else-if="!data" class="muted">Loading…</div>
+    <template v-else>
+      <div class="grid g4 trendstats">
+        <div class="card"><div class="small muted">Avg calories</div><div class="stat">{{ nf(s.avg_calories) }}<small>kcal</small></div><div class="small muted">{{ s.food_days }} days logged<span v-if="t.calories"> · target {{ nf(t.calories) }}</span></div></div>
+        <div class="card"><div class="small muted">Avg protein / carbs / fats</div><div class="stat" style="font-size:1.35rem">{{ nf(s.avg_protein) }} · {{ nf(s.avg_carbs) }} · {{ nf(s.avg_fats) }}<small>g</small></div><div class="small muted">per logged day</div></div>
+        <div class="card"><div class="small muted">Avg water</div><div class="stat">{{ nf(Math.round(s.avg_water_ml/100)/10) }}<small>L</small></div><div class="small muted">goal hit {{ s.water_goal_days }} of {{ range }} days</div></div>
+        <div class="card"><div class="small muted">Creatine</div><div class="stat">{{ s.creatine_days }}<small>/ {{ range }} days</small></div><div class="small muted">current streak {{ s.creatine_streak }}</div></div>
+      </div>
+      <div class="card">
+        <template v-if="metric==='calories'"><h3>Calories per day</h3><BarChart :bars="calBars" :target="t.calories || undefined" color="var(--accent)" unit="kcal" label="Calories per day"/><div class="small muted">Dashed line = your target.</div></template>
+        <template v-else-if="metric==='macros'"><h3>Protein, carbs and fats per day</h3><StackedBars :days="data.days" label="Macros per day"/>
+          <div class="grid g2" style="margin-top:14px;align-items:center"><div><h3 style="margin-top:0">Average split</h3><DonutChart :segments="avgSegs" :size="170" :top="nf(s.avg_calories)" bottom="avg kcal" unit="kcal"/></div>
+            <div><h3 style="margin-top:0">Protein trend</h3><LineChart :points="protLine" color="var(--blue)" unit="g" label="Protein per day"/><div v-if="t.protein" class="small muted">Target: {{ nf(t.protein) }} g protein, {{ nf(t.carbs) }} g carbs, {{ nf(t.fats) }} g fats.</div></div></div></template>
+        <template v-else-if="metric==='water'"><h3>Water per day (litres)</h3><BarChart :bars="waterBars" :target="t.water_ml ? t.water_ml/1000 : undefined" color="var(--blue)" unit="L" label="Water per day"/><div class="small muted">Dashed line = your daily target ({{ nf(Math.round((t.water_ml||0)/100)/10) }} L).</div></template>
+        <template v-else-if="metric==='creatine'"><h3>Creatine days</h3>
+          <div v-if="!data.creatine_opt" class="muted">Turn on the creatine tracker in <a href="#settings">Settings</a> to see your streak here.</div>
+          <template v-else><div class="heat" role="img" :aria-label="s.creatine_days+' of '+range+' days taken'"><span v-for="c in cells" :key="c.date" class="hcell" :class="{on: c.on}" :title="c.label + (c.on ? ': taken' : ': not logged')"></span></div>
+            <div class="row between wrap small muted" style="margin-top:10px"><span><b style="color:var(--text)">{{ s.creatine_days }}</b> of {{ range }} days · streak {{ s.creatine_streak }}</span><span>Daily dose {{ nf(t.creatine_g) }} g</span></div></template></template>
+        <template v-else><h3>Caffeine per day (mg)</h3><BarChart :bars="cafBars" :target="t.caffeine_mg" color="var(--orange)" unit="mg" label="Caffeine per day"/><div class="small muted">Dashed line = your daily limit. Average on days with caffeine: {{ nf(s.avg_caffeine_mg) }} mg.</div></template>
+      </div>
+    </template>
+  </div>`,
+};
+
+const NutritionView = {
+  components: { BarChart, LineChart, DonutChart, NutritionTrends },
+  setup() {
+    const view = ref('today');
     const date = ref(todayISO()), day = ref(null), err = ref('');
     const meals = ['breakfast', 'mid_morning', 'lunch', 'snacks', 'dinner'];
     async function load() { try { day.value = await api('/food-logs?date=' + date.value); } catch (e) { err.value = e.message; } loadWater(); loadCaf(); loadToday(); }
@@ -844,14 +928,16 @@ const NutritionView = {
     async function loadHistory() { hist.value = await api('/food-logs/history?days=14'); }
     const histBars = computed(() => hist.value.map(h => ({ label: fmtDate(h.date), value: h.calories })));
     const protPoints = computed(() => hist.value.filter(h => h.protein > 0).map(h => ({ label: fmtDate(h.date), value: h.protein })));
-    return { ph, openPhoto, pickPhoto, estimatePhoto, phTotals, logPhoto, state, caf, customMg, cafBusy, cafPct, cafColor, addCaf, delCaf, editId, startEdit, cancelEdit, ringSegs, macroSegs, mealSegs, protPoints, water, daily, customMl, addWater, delWater, toggleCreatine, reportFood, date, day, err, meals, MEAL_LABELS, pct, over, macroRows, adding, q, cuisine, foods, cuisines, chosen, servings, openAdd, addEntry, delEntry, updServings, showCustom, cf, saveCustom, delCustom, histBars, nf, fmtLong, shift: n => (date.value = shiftDate(date.value, n)), today: todayISO, state };
+    return { view, ph, openPhoto, pickPhoto, estimatePhoto, phTotals, logPhoto, state, caf, customMg, cafBusy, cafPct, cafColor, addCaf, delCaf, editId, startEdit, cancelEdit, ringSegs, macroSegs, mealSegs, protPoints, water, daily, customMl, addWater, delWater, toggleCreatine, reportFood, date, day, err, meals, MEAL_LABELS, pct, over, macroRows, adding, q, cuisine, foods, cuisines, chosen, servings, openAdd, addEntry, delEntry, updServings, showCustom, cf, saveCustom, delCustom, histBars, nf, fmtLong, shift: n => (date.value = shiftDate(date.value, n)), today: todayISO, state };
   },
   template: `
   <div>
     <div class="pagehead"><div><h1>Food &amp; calories</h1><div class="muted">{{ fmtLong(date) }}</div></div>
       <div class="row"><button class="btn ghost sm" @click="shift(-1)" aria-label="Previous day">‹</button><input type="date" v-model="date" style="width:auto" aria-label="Diary date"><button class="btn ghost sm" @click="shift(1)" aria-label="Next day">›</button><button class="btn ghost sm" @click="date=today()">Today</button></div></div>
-    <div v-if="err" class="notice err" role="alert" style="margin-bottom:12px">{{ err }}</div>
-    <div v-if="!day" class="muted">Loading…</div>
+    <div class="tabs" role="tablist" aria-label="Food view" style="margin-bottom:14px"><button role="tab" :aria-selected="view==='today'" :class="{on: view==='today'}" @click="view='today'">Diary</button><button role="tab" :aria-selected="view==='trends'" :class="{on: view==='trends'}" @click="view='trends'">Trends &amp; charts</button></div>
+    <div v-if="err && view==='today'" class="notice err" role="alert" style="margin-bottom:12px">{{ err }}</div>
+    <NutritionTrends v-if="view==='trends'"/>
+    <div v-else-if="!day" class="muted">Loading…</div>
     <template v-else>
       <div class="grid g2" style="margin-bottom:16px">
         <div class="card"><h3>Daily summary</h3>
@@ -1300,7 +1386,7 @@ const App = {
   <AuthView v-if="!state.token"/>
   <div v-else-if="!state.user" class="authwrap"><div class="muted">Loading…</div></div>
   <div v-else class="shell">
-    <aside class="side"><div class="logo">Axio<b>lift</b></div>
+    <aside class="side"><div class="logo"><img class="logomark" src="/icons/icon-192.png" alt="" width="38" height="38">Axio<b>lift</b></div>
       <nav class="nav" aria-label="Main"><button v-for="p in pages" :key="p[0]" :class="{on:page===p[0]}" :aria-current="page===p[0] ? 'page' : null" @click="page=p[0]"><span aria-hidden="true"><Icon :name="p[2]"/></span>{{ p[1] }}</button></nav>
       <a v-if="state.wa" class="btn ghost sm" :href="waUrl()" target="_blank" rel="noopener" style="margin-bottom:8px;text-align:center">Suggest a feature</a><div class="small muted" style="padding:0 10px 8px">{{ state.user.email }}</div><button class="btn ghost sm" @click="logout">Log out</button><div class="small muted" style="padding:10px 10px 0;font-size:.72rem">© 2026 Aditya Menon. All rights reserved.</div></aside>
     <main class="main">
