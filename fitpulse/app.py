@@ -1865,6 +1865,63 @@ def del_caffeine(cid):
     return jsonify(ok=True) if cur.rowcount else err("Entry not found.", 404)
 
 
+@app.get("/api/insights")
+@login_required
+def insights():
+    """Per-day series for the Trends charts: calories, macros, water, creatine, caffeine (plus the targets to compare with)."""
+    try:
+        days = min(120, max(3, int(request.args.get("days", 14))))
+    except (TypeError, ValueError):
+        days = 14
+    today = date.today()
+    start = (today - timedelta(days=days - 1)).isoformat()
+    db, u = get_db(), g.user
+    uid = u["user_id"]
+    series = {}
+    for r in db.execute(
+            "SELECT fl.log_date AS d, SUM(f.calories*fl.servings) AS kcal, SUM(COALESCE(f.protein,0)*fl.servings) AS p,"
+            " SUM(COALESCE(f.carbohydrates,0)*fl.servings) AS c, SUM(COALESCE(f.fats,0)*fl.servings) AS f"
+            " FROM food_logs fl JOIN food_items f ON f.food_id=fl.food_id WHERE fl.user_id=? AND fl.log_date>=? GROUP BY fl.log_date",
+            (uid, start)).fetchall():
+        series.setdefault(r["d"], {}).update(calories=round(r["kcal"] or 0), protein=round(r["p"] or 0, 1),
+                                             carbs=round(r["c"] or 0, 1), fats=round(r["f"] or 0, 1), food=True)
+    for r in db.execute("SELECT log_date AS d, SUM(amount_ml) AS v FROM water_logs WHERE user_id=? AND log_date>=? GROUP BY log_date", (uid, start)).fetchall():
+        series.setdefault(r["d"], {})["water_ml"] = int(r["v"] or 0)
+    for r in db.execute("SELECT log_date AS d, grams AS v FROM creatine_logs WHERE user_id=? AND log_date>=?", (uid, start)).fetchall():
+        series.setdefault(r["d"], {})["creatine_g"] = r["v"]
+    for r in db.execute("SELECT log_date AS d, SUM(amount_mg) AS v FROM caffeine_logs WHERE user_id=? AND log_date>=? GROUP BY log_date", (uid, start)).fetchall():
+        series.setdefault(r["d"], {})["caffeine_mg"] = int(r["v"] or 0)
+    out = []
+    for i in range(days):
+        d = (today - timedelta(days=days - 1 - i)).isoformat()
+        s = series.get(d, {})
+        out.append({"date": d, "calories": s.get("calories", 0), "protein": s.get("protein", 0), "carbs": s.get("carbs", 0),
+                    "fats": s.get("fats", 0), "food": bool(s.get("food")), "water_ml": s.get("water_ml", 0),
+                    "creatine_g": s.get("creatine_g", 0), "caffeine_mg": s.get("caffeine_mg", 0)})
+    logged = [x for x in out if x["food"]]
+
+    def avg(key, rows_):
+        return round(sum(x[key] for x in rows_) / len(rows_), 1) if rows_ else 0
+    wl = [x for x in out if x["water_ml"] > 0]
+    cl = [x for x in out if x["caffeine_mg"] > 0]
+    streak = 0
+    for x in reversed(out):
+        if x["creatine_g"] > 0:
+            streak += 1
+        else:
+            break
+    return jsonify(
+        days=out,
+        targets={"calories": u["calorie_target"], "protein": u["protein_target"], "carbs": u["carb_target"], "fats": u["fat_target"],
+                 "water_ml": water_target(u), "caffeine_mg": caffeine_limit(u), "creatine_g": u["creatine_dose_g"] or CREATINE_DEFAULT_G},
+        creatine_opt=bool(u["creatine_opt"]),
+        summary={"food_days": len(logged), "avg_calories": round(avg("calories", logged)), "avg_protein": avg("protein", logged),
+                 "avg_carbs": avg("carbs", logged), "avg_fats": avg("fats", logged),
+                 "avg_water_ml": round(avg("water_ml", wl)), "water_days": len(wl), "water_goal_days": sum(1 for x in out if x["water_ml"] >= water_target(u)),
+                 "creatine_days": sum(1 for x in out if x["creatine_g"] > 0), "creatine_streak": streak,
+                 "avg_caffeine_mg": round(avg("caffeine_mg", cl)), "caffeine_days": len(cl)})
+
+
 @app.post("/api/creatine")
 @login_required
 def log_creatine():

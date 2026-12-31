@@ -50,12 +50,12 @@ tests/         Automated tests
 ## Run locally (for evaluation)
 
 ```bash
-cd fitpulse
+cd axiolift
 pip install -r requirements.txt
 python app.py        # http://127.0.0.1:5000
 ```
 
-Deployment and configuration are covered in [docs/SETUP.md](fitpulse/docs/SETUP.md).
+Deployment and configuration are covered in [docs/SETUP.md](axiolift/docs/SETUP.md).
 
 ## Privacy and safety
 
